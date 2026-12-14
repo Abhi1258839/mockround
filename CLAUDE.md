@@ -579,6 +579,7 @@ Cutoffs are configurable and will be calibrated with real data in Phase 8 (secti
 - Flow: cover 3–4 subjects in 15 min. For each topic start at level 1; a good answer → go one level deeper; a weak answer → one clarifying nudge, then note it and move on. Max ~3 min per topic.
 - Judge scores each answer 0–10 against the key points for that level; topic score = weighted by depth reached. Update `topic_scores`.
 - Round 2 score = weighted average by subject weights. No hard cutoff; shown on the scorecard.
+- **Question source: hybrid (decided 14 Dec 2026, see docs/DECISIONS.md).** The topic lists per role/subject stay fixed in `content/`. Each interview picks topics at random (weighted by subject weight, favouring the student's weak topics and avoiding ones just asked), and the interviewer LLM writes a fresh question for each depth level instead of reading a fixed one. Every level still has fixed key points in the topic file, which the judge scores against, so scores stay comparable. Real questions from approved Experiences posts are added to a topic's question pool over time and can be used as seeds or asked as-is. The YAML questions become examples for the LLM, not a script.
 
 ---
 
