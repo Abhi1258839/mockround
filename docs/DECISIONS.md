@@ -125,3 +125,11 @@ Newest entries at the bottom of each phase.
 
 ### Daily limit enforced now
 - `DAILY_INTERVIEW_LIMIT` (default 3) is checked when creating a session (HTTP 429). It was cheap to add and protects the free tiers.
+
+## Design change for Phase 5 (14 Dec 2026)
+
+### Round 2 questions: hybrid of fixed topics and AI-written questions (chosen by you)
+- **Decision:** topic lists per role and subject stay fixed in `content/`. Each interview picks topics at random (weighted by subject weight, leaning towards the student's weak topics, avoiding recently asked ones). The interviewer LLM writes a fresh question at each depth level rather than reading a fixed one. Each level keeps fixed **key points** for the judge. Real questions from approved Experiences posts are added to a topic's pool over time and can be used as seeds or asked word for word.
+- **Why:** fixed question lists get memorised and shared, which defeats the point (the same reason Round 1 uses twisted variants). Fully random questions from the internet would make scores impossible to compare across attempts and students, and copying from websites raises quality and copyright problems. Fixed key points keep the judging consistent while the wording changes.
+- **Alternatives:** fixed questions only (consistent, but memorisable); fully AI-chosen topics and questions (fresh, but inconsistent scoring and drift outside the syllabus); scraping questions from the internet (copyright and quality risk, CLAUDE.md 8.1 says to write in our own words).
+- **Trade-offs:** one more LLM call per question (cost and about 1 s of latency, which can be hidden by generating the next question while the student answers). Generated questions must be checked against the level's key points, so a question can't ask about something the key points don't cover; the judge prompt treats the key points as the rubric, not the generated wording.
