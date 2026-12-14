@@ -1,0 +1,316 @@
+- key: level-order--right-view
+  base_slug: level-order
+  source: session
+  twist_type: output
+  twist_summary: Return only the last value of each level.
+  title: What you see from the right
+  difficulty: medium
+  statement: |
+    Imagine standing to the right of a binary tree. On each level you can only see the rightmost node.
+    Return the values you see, from the root level down.
+  constraints:
+    - "0 ≤ number of nodes ≤ 10^5"
+    - "-10^9 ≤ node value ≤ 10^9"
+  signature: {name: right_view, params: [{name: root, type: TreeNode}], returns: "int[]"}
+  examples:
+    - args: {root: [1, 2, 3, null, 5, null, 4]}
+      output: [1, 3, 4]
+    - args: {root: [1, 2, 3, 4]}
+      output: [1, 3, 4]
+      explanation: "On the third level only 4 exists, and it is on the left side."
+  approach: |
+    BFS one level at a time (process exactly the current queue length per level) and record the last node of each
+    level. O(n).
+  reference_solution: |
+    from collections import deque
+
+    def right_view(root):
+        if root is None:
+            return []
+        out = []
+        queue = deque([root])
+        while queue:
+            size = len(queue)
+            for i in range(size):
+                node = queue.popleft()
+                if i == size - 1:
+                    out.append(node.val)
+                if node.left:
+                    queue.append(node.left)
+                if node.right:
+                    queue.append(node.right)
+        return out
+  brute_force: |
+    def right_view(root):
+        levels = {}
+        def walk(node, d, path):
+            if node is None:
+                return
+            # path is a tuple of 0/1 moves; the rightmost node has the largest path at its depth
+            if d not in levels or path > levels[d][0]:
+                levels[d] = (path, node.val)
+            walk(node.left, d + 1, path + (0,))
+            walk(node.right, d + 1, path + (1,))
+        walk(root, 0, ())
+        return [levels[d][1] for d in sorted(levels)]
+  input_generator: |
+    def gen(rng, size):
+        def tree(n, lo, hi, chain=False):
+            if n == 0:
+                return []
+            out, i, nodes = [rng.randint(lo, hi)], 1, [0]
+            while i < n and nodes:
+                level = []
+                for _ in nodes:
+                    for side in range(2):
+                        if i < n and ((not chain and rng.random() < 0.7) or (chain and side == 0)):
+                            out.append(rng.randint(lo, hi)); level.append(i); i += 1
+                        else:
+                            out.append(None)
+                nodes = level
+            while out and out[-1] is None:
+                out.pop()
+            return out
+        if size == "max":
+            return {"root": tree(10**5, -10**9, 10**9, chain=rng.random() < 0.3)}
+        return {"root": tree(rng.randint(0, 7 if size == "small" else 30), -9, 9)}
+  input_validator: |
+    def valid(root):
+        return sum(1 for v in root if v is not None) <= 10**5 and all(v is None or -10**9 <= v <= 10**9 for v in root) and (not root or root[0] is not None)
+  tricky_inputs:
+    - {args: {root: []}, why_tricky: Empty tree}
+    - {args: {root: [7]}, why_tricky: Single node}
+    - {args: {root: [1, 2, null, 3, null, 4]}, why_tricky: "Left-only chain: every node is visible"}
+    - {args: {root: [1, 2, 3, null, 4]}, why_tricky: "Deepest level is reached only through the left subtree"}
+    - {args: {root: [1, 2, 3, 4, 5, 6, 7]}, why_tricky: "Perfect tree: the right edge"}
+    - {args: {root: [0, -1, -1, -2]}, why_tricky: "Duplicate and negative values"}
+  optimal_time: O(n)
+  optimal_space: O(width)
+  hints:
+    - Which node of each level is visible?
+    - "Process the tree one level at a time with a queue."
+    - "Record the last node you pop in each level (the queue length tells you how many belong to it)."
+  followups:
+    - question: "Can you do it with DFS instead of BFS?"
+      key_points: ["Visit right child before left", "The first node seen at each new depth is visible", "Recursion depth can be n"]
+    - question: "Why does a left-side node sometimes appear in the answer?"
+      key_points: ["When the right subtree is shorter", "The rightmost node of a level can be in the left subtree"]
+    - question: "How would you return the left view?"
+      key_points: ["Record the first node of each level instead", "Or DFS visiting the left child first"]
+    - question: "What is the space complexity of BFS here?"
+      key_points: ["The queue holds up to one level", "Up to about n/2 nodes for a full tree"]
+
+- key: level-order--zigzag
+  base_slug: level-order
+  source: session
+  twist_type: condition
+  twist_summary: Alternate direction on each level (left to right, then right to left).
+  title: Zigzag levels
+  difficulty: medium
+  statement: |
+    Return the values of a binary tree level by level as a list of lists. The root level is read left to right,
+    the next level right to left, then left to right again, and so on.
+  constraints:
+    - "0 ≤ number of nodes ≤ 10^5"
+    - "-10^9 ≤ node value ≤ 10^9"
+  signature: {name: zigzag_levels, params: [{name: root, type: TreeNode}], returns: "int[][]"}
+  examples:
+    - args: {root: [3, 9, 20, null, null, 15, 7]}
+      output: [[3], [20, 9], [15, 7]]
+    - args: {root: [1, 2, 3, 4, 5, 6, 7]}
+      output: [[1], [3, 2], [4, 5, 6, 7]]
+  approach: |
+    Normal BFS level by level, collecting each level left to right; reverse every second level before adding it.
+    O(n).
+  reference_solution: |
+    from collections import deque
+
+    def zigzag_levels(root):
+        if root is None:
+            return []
+        out = []
+        queue = deque([root])
+        while queue:
+            level = []
+            for _ in range(len(queue)):
+                node = queue.popleft()
+                level.append(node.val)
+                if node.left:
+                    queue.append(node.left)
+                if node.right:
+                    queue.append(node.right)
+            if len(out) % 2 == 1:
+                level.reverse()
+            out.append(level)
+        return out
+  brute_force: |
+    def zigzag_levels(root):
+        levels = []
+        def walk(node, d):
+            if node is None:
+                return
+            if d == len(levels):
+                levels.append([])
+            levels[d].append(node.val)
+            walk(node.left, d + 1)
+            walk(node.right, d + 1)
+        walk(root, 0)
+        return [lvl if d % 2 == 0 else lvl[::-1] for d, lvl in enumerate(levels)]
+  input_generator: |
+    def gen(rng, size):
+        def tree(n, lo, hi):
+            if n == 0:
+                return []
+            out, i, nodes = [rng.randint(lo, hi)], 1, [0]
+            while i < n and nodes:
+                level = []
+                for _ in nodes:
+                    for side in range(2):
+                        if i < n and rng.random() < 0.7:
+                            out.append(rng.randint(lo, hi)); level.append(i); i += 1
+                        else:
+                            out.append(None)
+                nodes = level
+            while out and out[-1] is None:
+                out.pop()
+            return out
+        if size == "max":
+            return {"root": tree(10**5, -10**9, 10**9)}
+        return {"root": tree(rng.randint(0, 7 if size == "small" else 30), -9, 9)}
+  input_validator: |
+    def valid(root):
+        return sum(1 for v in root if v is not None) <= 10**5 and all(v is None or -10**9 <= v <= 10**9 for v in root) and (not root or root[0] is not None)
+  tricky_inputs:
+    - {args: {root: []}, why_tricky: Empty tree}
+    - {args: {root: [1]}, why_tricky: Single node}
+    - {args: {root: [1, 2]}, why_tricky: "Second level with one node: reversing changes nothing"}
+    - {args: {root: [1, 2, 3, 4, null, null, 5]}, why_tricky: "Gaps in the third level"}
+    - {args: {root: [1, null, 2, 3]}, why_tricky: "Right child with a left child"}
+    - {args: {root: [5, 5, 5, 5, 5]}, why_tricky: Equal values}
+  optimal_time: O(n)
+  optimal_space: O(width)
+  hints:
+    - Start from normal level-order traversal. What changes per level?
+    - "Every second level is just reversed."
+    - "Collect each level left to right and reverse it when the level index is odd. (Or append to a deque from the left.)"
+  followups:
+    - question: "Can you avoid the reverse step?"
+      key_points: ["Write values into a pre-sized list from the end", "Or use a deque and appendleft on odd levels", "Same O(n) overall"]
+    - question: "Why not change the order you push children instead?"
+      key_points: ["Pushing order affects the next level's order in a queue", "It gets confusing; two stacks is the classic alternative"]
+    - question: "Describe the two-stack approach."
+      key_points: ["One stack per direction", "Push left then right, or right then left, depending on the level", "Popping reverses the order"]
+    - question: "What is the output size for a complete tree?"
+      key_points: ["n values in about log n levels", "Output size is O(n)"]
+
+- key: level-order--columns
+  base_slug: level-order
+  source: session
+  twist_type: structure
+  twist_summary: Group nodes by column (horizontal position) instead of by level.
+  title: Tree by columns
+  difficulty: medium
+  statement: |
+    Give the root column 0; a left child is one column to the left (column - 1) of its parent and a right child one
+    column to the right (column + 1). Return the values grouped by column, from the leftmost column to the
+    rightmost. Within a column, list nodes from top to bottom; nodes in the same column and the same row are
+    listed in the order a level-by-level, left-to-right traversal meets them.
+  constraints:
+    - "0 ≤ number of nodes ≤ 10^5"
+    - "-10^9 ≤ node value ≤ 10^9"
+  signature: {name: column_order, params: [{name: root, type: TreeNode}], returns: "int[][]"}
+  examples:
+    - args: {root: [3, 9, 20, null, null, 15, 7]}
+      output: [[9], [3, 15], [20], [7]]
+    - args: {root: [1, 2, 3, 4, 5, 6, 7]}
+      output: [[4], [2], [1, 5, 6], [3], [7]]
+      explanation: "5 and 6 are both in column 0 on the third row; BFS meets 5 first."
+  approach: |
+    BFS from the root with (node, column). Append each node's value to a map entry for its column in the order BFS
+    meets them; that order is already top to bottom and left to right within a row. Track the smallest and largest
+    column and output columns from min to max. O(n).
+  reference_solution: |
+    from collections import deque
+
+    def column_order(root):
+        if root is None:
+            return []
+        cols = {}
+        lo = hi = 0
+        queue = deque([(root, 0)])
+        while queue:
+            node, c = queue.popleft()
+            cols.setdefault(c, []).append(node.val)
+            lo, hi = min(lo, c), max(hi, c)
+            if node.left:
+                queue.append((node.left, c - 1))
+            if node.right:
+                queue.append((node.right, c + 1))
+        return [cols[c] for c in range(lo, hi + 1)]
+  brute_force: |
+    def column_order(root):
+        # Collect (column, row, bfs_order, value) then sort. The bfs order inside a row is the left-to-right
+        # position in a full binary tree numbering, which DFS can compute as an index.
+        items = []
+        def walk(node, row, col, pos):
+            if node is None:
+                return
+            items.append((col, row, pos, node.val))
+            walk(node.left, row + 1, col - 1, 2 * pos)
+            walk(node.right, row + 1, col + 1, 2 * pos + 1)
+        walk(root, 0, 0, 0)
+        items.sort()
+        out = []
+        last = None
+        for col, row, pos, val in items:
+            if col != last:
+                out.append([])
+                last = col
+            out[-1].append(val)
+        return out
+  input_generator: |
+    def gen(rng, size):
+        def tree(n, lo, hi):
+            if n == 0:
+                return []
+            out, i, nodes = [rng.randint(lo, hi)], 1, [0]
+            while i < n and nodes:
+                level = []
+                for _ in nodes:
+                    for side in range(2):
+                        if i < n and rng.random() < 0.7:
+                            out.append(rng.randint(lo, hi)); level.append(i); i += 1
+                        else:
+                            out.append(None)
+                nodes = level
+            while out and out[-1] is None:
+                out.pop()
+            return out
+        if size == "max":
+            return {"root": tree(10**5, -10**9, 10**9)}
+        return {"root": tree(rng.randint(0, 7 if size == "small" else 30), -9, 9)}
+  input_validator: |
+    def valid(root):
+        return sum(1 for v in root if v is not None) <= 10**5 and all(v is None or -10**9 <= v <= 10**9 for v in root) and (not root or root[0] is not None)
+  tricky_inputs:
+    - {args: {root: []}, why_tricky: Empty tree}
+    - {args: {root: [1]}, why_tricky: Single node}
+    - {args: {root: [1, 2, 3, null, 4, 5]}, why_tricky: "4 and 5 share column 0 and row 3: left-to-right order"}
+    - {args: {root: [1, null, 2, null, 3]}, why_tricky: "Right chain: one node per column"}
+    - {args: {root: [1, 2, null, null, 3, 4]}, why_tricky: "Zig-zag path returns to column 0 lower down"}
+    - {args: {root: [0, 0, 0, 0, 0, 0, 0]}, why_tricky: Equal values}
+  optimal_time: O(n)
+  optimal_space: O(n)
+  hints:
+    - Give every node a column number. How do you collect nodes by column?
+    - "Which traversal visits nodes top to bottom and left to right within a row?"
+    - "BFS with (node, column), append to a map of lists, and track min and max column to output in order."
+  followups:
+    - question: "Why BFS and not DFS here?"
+      key_points: ["DFS visits deep left nodes before shallow right ones", "Then you'd have to sort by row", "BFS gives the right order for free"]
+    - question: "Why track min and max column instead of sorting the map keys?"
+      key_points: ["Columns are contiguous", "Avoids O(k log k) sorting"]
+    - question: "What changes if nodes in the same row and column must be sorted by value?"
+      key_points: ["Collect (row, value) per column", "Sort each column by row then value", "O(n log n)"]
+    - question: "What is the range of column numbers?"
+      key_points: ["From -(h-1) to h-1", "At most n columns"]

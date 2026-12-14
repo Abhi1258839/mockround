@@ -1,0 +1,589 @@
+[
+  {
+    "candidate": {
+      "key": "rotated-search--rotation-count",
+      "base_slug": "rotated-search",
+      "twist_type": "output",
+      "twist_summary": "Return how far the list was rotated (the index of the smallest value).",
+      "title": "How far was it rotated?",
+      "difficulty": "medium",
+      "statement": "A list of distinct integers was sorted in increasing order and then rotated: its first r elements were moved,\nin order, to the end (0 ≤ r < n). Given the rotated list a, return r. Aim for O(log n).\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "-10^9 ≤ a[i] ≤ 10^9, all distinct",
+        "a is a rotation of an increasing list"
+      ],
+      "signature": {
+        "name": "rotation_amount",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              15,
+              18,
+              2,
+              3,
+              6,
+              12
+            ]
+          },
+          "output": 4,
+          "explanation": "The sorted list [2, 3, 6, 12, 15, 18] had its first 4 elements moved to the end. The smallest value is now at index n - r = 2."
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ]
+          },
+          "output": 0,
+          "explanation": null
+        }
+      ],
+      "approach": "The smallest value sits where the rotation starts. Binary search with lo = 0, hi = n - 1: if a[mid] > a[hi],\nthe minimum is to the right of mid (lo = mid + 1); otherwise it is at mid or to its left (hi = mid).\nStop when lo == hi; lo is the index of the minimum, and r = (n - lo) % n.\n",
+      "reference_solution": "def rotation_amount(a):\n    lo, hi = 0, len(a) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] > a[hi]:\n            lo = mid + 1\n        else:\n            hi = mid\n    return (len(a) - lo) % len(a)\n",
+      "brute_force": "def rotation_amount(a):\n    s = sorted(a)\n    n = len(a)\n    for r in range(n):\n        if s[r:] + s[:r] == a:\n            return r\n    raise ValueError(\"not a rotation\")\n",
+      "input_generator": "def gen(rng, size):\n    n = 10**5 if size == \"max\" else rng.randint(1, 8 if size == \"small\" else 30)\n    span = 10**9 if size == \"max\" else 40\n    vals = sorted(rng.sample(range(-span, span + 1), n))\n    r = rng.randrange(n)\n    return {\"a\": vals[r:] + vals[:r]}\n",
+      "input_validator": "def valid(a):\n    n = len(a)\n    if not (1 <= n <= 10**5) or len(set(a)) != n or any(not -10**9 <= v <= 10**9 for v in a):\n        return False\n    drops = sum(1 for i in range(n) if a[i] > a[(i + 1) % n])\n    return drops <= 1\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              7
+            ]
+          },
+          "why_tricky": "One element: rotation 0"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "why_tricky": "Not rotated at all"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              1
+            ]
+          },
+          "why_tricky": "Two elements rotated by one"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "why_tricky": "Smallest at index 1: r = n - 1"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              3,
+              4,
+              5,
+              1
+            ]
+          },
+          "why_tricky": "Smallest at the last index: r = 1"
+        },
+        {
+          "args": {
+            "a": [
+              -3,
+              10,
+              -1000000000,
+              -8
+            ]
+          },
+          "why_tricky": "Negatives and extremes"
+        }
+      ],
+      "optimal_time": "O(log n)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "Where in a rotated list is the smallest value, and how does it relate to r?",
+        "Compare a[mid] with a[hi]: one comparison tells you which side the smallest value is on.",
+        "If a[mid] > a[hi], go right (lo = mid + 1), else hi = mid. Convert the index i of the minimum to r = (n - i) % n."
+      ],
+      "followups": [
+        {
+          "question": "Why compare with a[hi] rather than a[lo]?",
+          "key_points": [
+            "a[hi] works even when the range is already sorted",
+            "Comparing with a[lo] can't tell a sorted range from a rotated one"
+          ]
+        },
+        {
+          "question": "What changes if values may repeat?",
+          "key_points": [
+            "a[mid] == a[hi] gives no information",
+            "Shrink hi by one in that case",
+            "Worst case becomes O(n)"
+          ]
+        },
+        {
+          "question": "How do you get from the index of the minimum to r?",
+          "key_points": [
+            "The first r sorted values moved to the end",
+            "The minimum lands at index n - r",
+            "So r = (n - i) % n"
+          ]
+        },
+        {
+          "question": "How would you use this to search for a value in O(log n)?",
+          "key_points": [
+            "Find the rotation point",
+            "Binary search the half that could contain the value",
+            "Or map indices with (i + offset) % n"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 66.9,
+      "failures": [],
+      "tricky_expected": [
+        0,
+        0,
+        1,
+        4,
+        1,
+        2
+      ],
+      "example_outputs": [
+        4,
+        0
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:17:47Z"
+  },
+  {
+    "candidate": {
+      "key": "rotated-search--contains-duplicates",
+      "base_slug": "rotated-search",
+      "twist_type": "input",
+      "twist_summary": "Values may repeat; return whether x is present.",
+      "title": "Search a rotated list with repeats",
+      "difficulty": "medium",
+      "statement": "A list of integers (repeats allowed) was sorted in non-decreasing order and then rotated (its first part moved\nto the end). Given the rotated list a and a value x, return true if x is in a.\nTry to make it O(log n) when there aren't many repeats.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "-10^9 ≤ a[i], x ≤ 10^9",
+        "a is a rotation of a non-decreasing list"
+      ],
+      "signature": {
+        "name": "contains_rotated",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "x",
+            "type": "int"
+          }
+        ],
+        "returns": "bool"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              4,
+              5,
+              5,
+              1,
+              2,
+              4
+            ],
+            "x": 1
+          },
+          "output": true,
+          "explanation": null
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              3,
+              2,
+              2
+            ],
+            "x": 4
+          },
+          "output": false,
+          "explanation": null
+        }
+      ],
+      "approach": "Binary search as for distinct values: if a[mid] == x, done. If a[lo] == a[mid] == a[hi], you can't tell which\nhalf is sorted, so shrink both ends by one. Otherwise, if a[lo] <= a[mid] the left half is sorted: go left if\na[lo] <= x < a[mid], else right. If not, the right half is sorted: go right if a[mid] < x <= a[hi], else left.\nO(log n) usually, O(n) when almost everything is equal.\n",
+      "reference_solution": "def contains_rotated(a, x):\n    lo, hi = 0, len(a) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if a[mid] == x:\n            return True\n        if a[lo] == a[mid] == a[hi]:\n            lo += 1\n            hi -= 1\n        elif a[lo] <= a[mid]:\n            if a[lo] <= x < a[mid]:\n                hi = mid - 1\n            else:\n                lo = mid + 1\n        else:\n            if a[mid] < x <= a[hi]:\n                lo = mid + 1\n            else:\n                hi = mid - 1\n    return False\n",
+      "brute_force": "def contains_rotated(a, x):\n    return x in a\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        vals = sorted(rng.randint(-10**9, 10**9) for _ in range(n))\n        r = rng.randrange(n)\n        a = vals[r:] + vals[:r]\n        return {\"a\": a, \"x\": rng.choice(a) if rng.random() < 0.5 else rng.randint(-10**9, 10**9)}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    vals = sorted(rng.randint(0, 4) for _ in range(n))\n    r = rng.randrange(n)\n    return {\"a\": vals[r:] + vals[:r], \"x\": rng.randint(-1, 5)}\n",
+      "input_validator": "def valid(a, x):\n    n = len(a)\n    if not (1 <= n <= 10**5) or not -10**9 <= x <= 10**9 or any(not -10**9 <= v <= 10**9 for v in a):\n        return False\n    return sum(1 for i in range(n) if a[i] > a[(i + 1) % n]) <= 1\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              3
+            ],
+            "x": 3
+          },
+          "why_tricky": "Single element"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              1,
+              1,
+              2,
+              1
+            ],
+            "x": 2
+          },
+          "why_tricky": "a[lo] == a[mid] == a[hi]: can't tell the sorted half"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "x": 2
+          },
+          "why_tricky": "All equal and x missing"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              2,
+              0,
+              1,
+              2
+            ],
+            "x": 0
+          },
+          "why_tricky": "Repeats around the rotation point"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              6,
+              1,
+              2,
+              3,
+              4
+            ],
+            "x": 6
+          },
+          "why_tricky": "Distinct values; x just before the rotation point"
+        },
+        {
+          "args": {
+            "a": [
+              -1000000000,
+              1000000000
+            ],
+            "x": 1000000000
+          },
+          "why_tricky": "Extreme values"
+        }
+      ],
+      "optimal_time": "O(log n) typical, O(n) worst case",
+      "optimal_space": "O(1)",
+      "hints": [
+        "With distinct values one half is always sorted. When does that test fail with repeats?",
+        "If a[lo], a[mid] and a[hi] are all equal, you can't tell; what's the safest small step?",
+        "In that case move lo up and hi down by one; otherwise use the usual sorted-half check."
+      ],
+      "followups": [
+        {
+          "question": "Why can't you beat O(n) in the worst case?",
+          "key_points": [
+            "List of all 1s with one 2 hidden anywhere",
+            "Every probe sees 1",
+            "You must look at each position"
+          ]
+        },
+        {
+          "question": "Why is it safe to drop a[lo] and a[hi] when all three are equal?",
+          "key_points": [
+            "They equal a[mid], which is not x",
+            "So neither can be x"
+          ]
+        },
+        {
+          "question": "What changes if you need the index of x, not just whether it exists?",
+          "key_points": [
+            "Return mid when found",
+            "For the first index, more care is needed because of repeats"
+          ]
+        },
+        {
+          "question": "How would you test this function?",
+          "key_points": [
+            "Compare with a linear scan on many random small inputs",
+            "Include all-equal lists and rotation 0",
+            "Include x missing"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 44.5,
+      "failures": [],
+      "tricky_expected": [
+        true,
+        true,
+        false,
+        true,
+        true,
+        true
+      ],
+      "example_outputs": [
+        true,
+        false
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:17:47Z"
+  },
+  {
+    "candidate": {
+      "key": "rotated-search--count-below",
+      "base_slug": "rotated-search",
+      "twist_type": "combine",
+      "twist_summary": "Combine finding the rotation point with lower-bound counting.",
+      "title": "How many values are below x?",
+      "difficulty": "medium",
+      "statement": "A list of distinct integers was sorted in increasing order and then rotated. Given the rotated list a and a\nvalue x, return how many elements of a are strictly less than x. Aim for O(log n).\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "-10^9 ≤ a[i], x ≤ 10^9, the a[i] are distinct",
+        "a is a rotation of an increasing list"
+      ],
+      "signature": {
+        "name": "count_below",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "x",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              6,
+              9,
+              1,
+              3,
+              4
+            ],
+            "x": 5
+          },
+          "output": 3,
+          "explanation": "1, 3 and 4."
+        },
+        {
+          "args": {
+            "a": [
+              6,
+              9,
+              1,
+              3,
+              4
+            ],
+            "x": 1
+          },
+          "output": 0,
+          "explanation": null
+        }
+      ],
+      "approach": "Find p, the index of the smallest value, with the a[mid] > a[hi] binary search. The two runs a[p..n-1] and\na[0..p-1] are each sorted. Count values < x in each run with a lower-bound binary search and add the counts.\n",
+      "reference_solution": "def count_below(a, x):\n    n = len(a)\n    lo, hi = 0, n - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] > a[hi]:\n            lo = mid + 1\n        else:\n            hi = mid\n    p = lo\n\n    def lower(start, end):  # first index in [start, end) with a[i] >= x\n        while start < end:\n            mid = (start + end) // 2\n            if a[mid] < x:\n                start = mid + 1\n            else:\n                end = mid\n        return start\n\n    return (lower(p, n) - p) + lower(0, p)\n",
+      "brute_force": "def count_below(a, x):\n    return sum(1 for v in a if v < x)\n",
+      "input_generator": "def gen(rng, size):\n    n = 10**5 if size == \"max\" else rng.randint(1, 8 if size == \"small\" else 30)\n    span = 10**9 if size == \"max\" else 40\n    vals = sorted(rng.sample(range(-span, span + 1), n))\n    r = rng.randrange(n)\n    a = vals[r:] + vals[:r]\n    x = rng.choice(a) if rng.random() < 0.4 else rng.randint(-span, span)\n    return {\"a\": a, \"x\": x}\n",
+      "input_validator": "def valid(a, x):\n    n = len(a)\n    if not (1 <= n <= 10**5) or len(set(a)) != n or not -10**9 <= x <= 10**9:\n        return False\n    if any(not -10**9 <= v <= 10**9 for v in a):\n        return False\n    return sum(1 for i in range(n) if a[i] > a[(i + 1) % n]) <= 1\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              5
+            ],
+            "x": 5
+          },
+          "why_tricky": "Single element equal to x: strictly less, so 0"
+        },
+        {
+          "args": {
+            "a": [
+              5
+            ],
+            "x": 6
+          },
+          "why_tricky": "Single element below x"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "x": 3
+          },
+          "why_tricky": "No rotation: the second run is empty"
+        },
+        {
+          "args": {
+            "a": [
+              4,
+              1,
+              2,
+              3
+            ],
+            "x": 100
+          },
+          "why_tricky": "Everything is below x"
+        },
+        {
+          "args": {
+            "a": [
+              3,
+              4,
+              1,
+              2
+            ],
+            "x": -100
+          },
+          "why_tricky": "Nothing is below x"
+        },
+        {
+          "args": {
+            "a": [
+              7,
+              8,
+              9,
+              -2
+            ],
+            "x": 8
+          },
+          "why_tricky": "Rotation point at the last index"
+        }
+      ],
+      "optimal_time": "O(log n)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "A rotated sorted list is two sorted runs glued together. Can you find the join?",
+        "Find the index of the minimum with a binary search, then each run is an ordinary sorted list.",
+        "Count values < x in each run with a lower-bound search and add."
+      ],
+      "followups": [
+        {
+          "question": "Could you do it with a single binary search instead of three?",
+          "key_points": [
+            "Map a virtual sorted index i to (i + p) % n",
+            "Then one lower-bound over 0..n-1",
+            "Still needs p first"
+          ]
+        },
+        {
+          "question": "What breaks if values can repeat?",
+          "key_points": [
+            "Finding the minimum can take O(n)",
+            "a[mid] == a[hi] gives no information"
+          ]
+        },
+        {
+          "question": "How would you count values in a range [lo, hi)?",
+          "key_points": [
+            "countBelow(hi) - countBelow(lo)",
+            "Reuse the rotation point for both"
+          ]
+        },
+        {
+          "question": "Why is the time O(log n)?",
+          "key_points": [
+            "Three binary searches",
+            "Each O(log n)",
+            "No scanning"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 44.2,
+      "failures": [],
+      "tricky_expected": [
+        0,
+        1,
+        2,
+        4,
+        0,
+        2
+      ],
+      "example_outputs": [
+        3,
+        0
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:17:53Z"
+  }
+]

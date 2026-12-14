@@ -1,0 +1,258 @@
+- key: next-greater--wait-days
+  base_slug: next-greater
+  source: session
+  twist_type: output
+  twist_summary: Return how many steps until a greater value instead of the value itself.
+  title: Days until a higher price
+  difficulty: medium
+  statement: |
+    p[i] is a stock's closing price on day i. For each day, return how many days you have to wait until a day
+    with a strictly higher price. Use 0 if no later day has a higher price.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "1 ≤ p[i] ≤ 10^9"
+  signature: {name: days_to_higher, params: [{name: p, type: "int[]"}], returns: "int[]"}
+  examples:
+    - args: {p: [7, 3, 5, 8, 2]}
+      output: [3, 1, 1, 0, 0]
+    - args: {p: [4, 4, 4]}
+      output: [0, 0, 0]
+      explanation: Equal prices are not higher.
+  approach: |
+    Keep a stack of days whose answer is unknown; their prices are non-increasing from bottom to top.
+    For each day j, pop every day i with p[i] < p[j] and set answer[i] = j - i; then push j.
+    Days left on the stack keep answer 0.
+  reference_solution: |
+    def days_to_higher(p):
+        ans = [0] * len(p)
+        stack = []
+        for j, x in enumerate(p):
+            while stack and p[stack[-1]] < x:
+                i = stack.pop()
+                ans[i] = j - i
+            stack.append(j)
+        return ans
+  brute_force: |
+    def days_to_higher(p):
+        ans = []
+        for i in range(len(p)):
+            wait = 0
+            for j in range(i + 1, len(p)):
+                if p[j] > p[i]:
+                    wait = j - i
+                    break
+            ans.append(wait)
+        return ans
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            kind = rng.random()
+            if kind < 0.33:
+                return {"p": list(range(n, 0, -1))}
+            return {"p": [rng.randint(1, 10**9) for _ in range(n)]}
+        n = rng.randint(1, 8 if size == "small" else 30)
+        return {"p": [rng.randint(1, 6) for _ in range(n)]}
+  input_validator: |
+    def valid(p):
+        return 1 <= len(p) <= 10**5 and all(1 <= x <= 10**9 for x in p)
+  tricky_inputs:
+    - {args: {p: [5]}, why_tricky: Single day}
+    - {args: {p: [9, 8, 7, 6]}, why_tricky: "Strictly falling: all zeros, the stack grows to n"}
+    - {args: {p: [1, 2, 3, 4]}, why_tricky: "Strictly rising: every answer is 1"}
+    - {args: {p: [3, 3, 4]}, why_tricky: "Equal prices must wait for the strictly higher one"}
+    - {args: {p: [5, 1, 1, 1, 6]}, why_tricky: "One big day answers several waiting days at once"}
+    - {args: {p: [1000000000, 1, 1000000000]}, why_tricky: Largest prices}
+  optimal_time: O(n)
+  optimal_space: O(n)
+  hints:
+    - When a high price arrives, which earlier days does it answer?
+    - Keep the days still waiting on a stack; their prices never increase from bottom to top.
+    - "Pop while the top's price is lower than today's; its answer is today's index minus its index."
+  followups:
+    - question: "Why is this O(n) when there is a while loop inside the for loop?"
+      key_points: ["Each index is pushed once and popped at most once", "At most 2n stack operations in total"]
+    - question: "Why is the comparison < and not <=?"
+      key_points: ["Equal prices aren't higher", "Those days must stay on the stack", "<= would answer them too early"]
+    - question: "What is the worst-case stack size, and for which input?"
+      key_points: ["n", "A non-increasing price list"]
+    - question: "How would you also handle a circular week, where after the last day you continue from the first?"
+      key_points: ["Loop over 2n indices with i % n", "Only push during the first pass"]
+
+- key: next-greater--circular
+  base_slug: next-greater
+  source: session
+  twist_type: structure
+  twist_summary: The array is circular, so the search wraps around to the start.
+  title: Next taller around the circle
+  difficulty: medium
+  statement: |
+    n people stand in a circle; a[i] is the height of person i, and person (i + 1) % n stands to the right of
+    person i. For each person, walk to the right around the circle and find the first person strictly taller.
+    Return their heights, using -1 if nobody in the circle is taller.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "-10^9 ≤ a[i] ≤ 10^9"
+  signature: {name: next_taller_circle, params: [{name: a, type: "int[]"}], returns: "int[]"}
+  examples:
+    - args: {a: [2, 5, 1, 3]}
+      output: [5, -1, 3, 5]
+      explanation: "From 3 you wrap around: 2 is shorter, then 5."
+    - args: {a: [4, 4]}
+      output: [-1, -1]
+  approach: |
+    Run the monotonic-stack scan over indices 0..2n-1, using a[k % n]. Pop and answer every waiting index with a
+    smaller value; push indices only during the first pass (k < n). The second pass lets values near the end
+    find answers near the start.
+  reference_solution: |
+    def next_taller_circle(a):
+        n = len(a)
+        ans = [-1] * n
+        stack = []
+        for k in range(2 * n):
+            x = a[k % n]
+            while stack and a[stack[-1]] < x:
+                ans[stack.pop()] = x
+            if k < n:
+                stack.append(k)
+        return ans
+  brute_force: |
+    def next_taller_circle(a):
+        n = len(a)
+        ans = []
+        for i in range(n):
+            found = -1
+            for step in range(1, n):
+                if a[(i + step) % n] > a[i]:
+                    found = a[(i + step) % n]
+                    break
+            ans.append(found)
+        return ans
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            if rng.random() < 0.3:
+                return {"a": list(range(n))}
+            return {"a": [rng.randint(-10**9, 10**9) for _ in range(n)]}
+        n = rng.randint(1, 8 if size == "small" else 30)
+        return {"a": [rng.randint(-3, 3) for _ in range(n)]}
+  input_validator: |
+    def valid(a):
+        return 1 <= len(a) <= 10**5 and all(-10**9 <= x <= 10**9 for x in a)
+  tricky_inputs:
+    - {args: {a: [7]}, why_tricky: "One person: nobody else, -1"}
+    - {args: {a: [3, 3, 3]}, why_tricky: "All equal: all -1, no infinite wrap"}
+    - {args: {a: [1, 2, 3, 4]}, why_tricky: "The tallest gets -1; the rest find the next one"}
+    - {args: {a: [4, 3, 2, 1]}, why_tricky: "Everyone after the first must wrap around to find 4"}
+    - {args: {a: [5, -1, 5]}, why_tricky: "Two tallest equal people; only -1 finds an answer"}
+    - {args: {a: [-1000000000, 1000000000]}, why_tricky: Extreme values}
+  optimal_time: O(n)
+  optimal_space: O(n)
+  hints:
+    - How would you simulate walking around the circle once more?
+    - Iterating over the array twice gives every position a chance to see everything to its right.
+    - "Loop k from 0 to 2n - 1 with a[k % n]; pop smaller values and answer them; push only when k < n."
+  followups:
+    - question: "Why do you push only during the first pass?"
+      key_points: ["Each index needs one entry on the stack", "The second pass only answers waiting indices", "Pushing again would add duplicates"]
+    - question: "Why is two passes enough?"
+      key_points: ["From any index, one full circle is at most n - 1 steps", "The second pass covers all of them"]
+    - question: "What happens with the maximum value?"
+      key_points: ["Nothing is taller", "It stays on the stack and keeps -1"]
+    - question: "How would you return indices instead of heights?"
+      key_points: ["Store k % n as the answer", "Still O(n)"]
+
+- key: next-greater--by-margin
+  base_slug: next-greater
+  source: session
+  twist_type: condition
+  twist_summary: The next value to the right must be greater by at least k, not just greater.
+  title: Next jump of at least k
+  difficulty: medium
+  statement: |
+    a[i] is a player's rating after game i. For each game i, find the first later game j > i where the rating is at
+    least k points higher (a[j] >= a[i] + k). Return a list with a[j] for each i, or -1 if there is no such game.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "0 ≤ a[i] ≤ 10^9"
+    - "1 ≤ k ≤ 10^9"
+  signature: {name: next_jump, params: [{name: a, type: "int[]"}, {name: k, type: int}], returns: "int[]"}
+  examples:
+    - args: {a: [10, 12, 11, 20, 13], k: 5}
+      output: [20, 20, 20, -1, -1]
+    - args: {a: [5, 1, 7, 9], k: 3}
+      output: [9, 7, -1, -1]
+  approach: |
+    Scan from right to left keeping a stack of candidate indices: from top to bottom both their positions and
+    their values strictly increase. A later value that is not larger than a nearer one can never be the first
+    answer for anything further left, so pop values <= a[i] before pushing i.
+    To answer i, binary search the stack for the topmost (nearest) entry whose value is >= a[i] + k. Because values
+    increase towards the bottom, the entries that qualify form a contiguous block at the bottom.
+    O(n log n).
+  reference_solution: |
+    def next_jump(a, k):
+        n = len(a)
+        ans = [-1] * n
+        stack = []  # bottom..top: values strictly decreasing, so stack[0] is the largest
+        for i in range(n - 1, -1, -1):
+            need = a[i] + k
+            # find the last position p in stack with a[stack[p]] >= need (values decrease along the list)
+            lo, hi = 0, len(stack) - 1
+            pos = -1
+            while lo <= hi:
+                mid = (lo + hi) // 2
+                if a[stack[mid]] >= need:
+                    pos = mid
+                    lo = mid + 1
+                else:
+                    hi = mid - 1
+            if pos != -1:
+                ans[i] = a[stack[pos]]
+            while stack and a[stack[-1]] <= a[i]:
+                stack.pop()
+            stack.append(i)
+        return ans
+  brute_force: |
+    def next_jump(a, k):
+        ans = []
+        for i in range(len(a)):
+            found = -1
+            for j in range(i + 1, len(a)):
+                if a[j] >= a[i] + k:
+                    found = a[j]
+                    break
+            ans.append(found)
+        return ans
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            return {"a": [rng.randint(0, 10**9) for _ in range(n)], "k": rng.randint(1, 10**8)}
+        n = rng.randint(1, 8 if size == "small" else 30)
+        return {"a": [rng.randint(0, 9) for _ in range(n)], "k": rng.randint(1, 5)}
+  input_validator: |
+    def valid(a, k):
+        return 1 <= len(a) <= 10**5 and 1 <= k <= 10**9 and all(0 <= x <= 10**9 for x in a)
+  tricky_inputs:
+    - {args: {a: [3], k: 1}, why_tricky: Single game}
+    - {args: {a: [1, 2, 3, 4], k: 2}, why_tricky: "The next greater value is not enough; must skip to the one after"}
+    - {args: {a: [5, 9, 6, 8], k: 3}, why_tricky: "Answer for 5 is 9 (nearest qualifying), even though 8 also qualifies later"}
+    - {args: {a: [4, 1, 8, 6], k: 5}, why_tricky: "For 1, 8 is the nearest qualifying though 6 also does; for 4 none (8 < 9)"}
+    - {args: {a: [0, 0, 1000000000], k: 1000000000}, why_tricky: "Exactly k higher counts; largest values"}
+    - {args: {a: [7, 7, 7], k: 1}, why_tricky: "Equal values never qualify"}
+  optimal_time: O(n log n)
+  optimal_space: O(n)
+  hints:
+    - Why doesn't the plain next-greater stack work here?
+    - Scanning from the right, a later value that is not larger than a nearer one can never be anyone's first answer.
+    - "Keep a stack whose values increase as you go deeper, and binary search it for the nearest value >= a[i] + k."
+  followups:
+    - question: "Why is it safe to pop values <= a[i] when you push i?"
+      key_points: ["i is nearer to everything on the left", "Its value is at least as large", "So it qualifies whenever they would"]
+    - question: "Why does the binary search find the nearest qualifying game?"
+      key_points: ["Stack positions get nearer towards the top", "Qualifying entries form a block at the bottom", "The top of that block is the nearest"]
+    - question: "Can it be done in O(n)?"
+      key_points: ["Offline: sort queries by a[i] + k", "Or a sparse-table / segment-tree style search", "The binary search version is usually enough"]
+    - question: "What changes if k could be 0?"
+      key_points: ["Then a[j] >= a[i] qualifies, including equal values", "The pop condition must then keep equal values or the answers change"]

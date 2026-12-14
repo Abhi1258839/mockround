@@ -1,0 +1,244 @@
+- key: kth-largest--sorted-rows
+  base_slug: kth-largest
+  source: session
+  twist_type: structure
+  twist_summary: The values come as several rows, each sorted in non-decreasing order.
+  title: K-th largest across sorted rows
+  difficulty: medium
+  statement: |
+    A tournament has several groups; rows[i] holds the scores of group i sorted in non-decreasing order (rows may
+    have different lengths, and some may be empty). Return the k-th largest score over all groups, counting
+    duplicates separately.
+  constraints:
+    - "1 ≤ number of rows ≤ 10^4"
+    - "0 ≤ len(rows[i]) ≤ 10^4"
+    - "1 ≤ total number of scores ≤ 10^5"
+    - "1 ≤ k ≤ min(total, 10^4)"
+    - "-10^9 ≤ score ≤ 10^9"
+  signature: {name: kth_largest_rows, params: [{name: rows, type: "int[][]"}, {name: k, type: int}], returns: int}
+  examples:
+    - args: {rows: [[1, 5, 9], [2, 9], [4]], k: 2}
+      output: 9
+      explanation: "The two largest are 9 and 9."
+    - args: {rows: [[1, 5, 9], [2, 9], [4]], k: 4}
+      output: 4
+  approach: |
+    The largest remaining value is always at the end of some row. Put (-last value, row, index) for each non-empty
+    row in a max-heap (a min-heap of negatives). Pop k times; after each pop push the previous element of the same
+    row. The k-th popped value is the answer. O((r + k) log r).
+  reference_solution: |
+    import heapq
+
+    def kth_largest_rows(rows, k):
+        heap = [(-row[-1], i, len(row) - 1) for i, row in enumerate(rows) if row]
+        heapq.heapify(heap)
+        val = None
+        for _ in range(k):
+            neg, i, j = heapq.heappop(heap)
+            val = -neg
+            if j > 0:
+                heapq.heappush(heap, (-rows[i][j - 1], i, j - 1))
+        return val
+  brute_force: |
+    def kth_largest_rows(rows, k):
+        allv = sorted((v for row in rows for v in row), reverse=True)
+        return allv[k - 1]
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            r = rng.choice([10, 10**4])
+            per = 10**5 // r
+            rows = [sorted(rng.randint(-10**9, 10**9) for _ in range(min(per, 10**4))) for _ in range(r)]
+            return {"rows": rows, "k": rng.randint(1, 10**4)}
+        r = rng.randint(1, 4 if size == "small" else 8)
+        rows = [sorted(rng.randint(-5, 5) for _ in range(rng.randint(0, 4 if size == "small" else 8))) for _ in range(r)]
+        if not any(rows):
+            rows[0] = [rng.randint(-5, 5)]
+        total = sum(len(x) for x in rows)
+        return {"rows": rows, "k": rng.randint(1, total)}
+  input_validator: |
+    def valid(rows, k):
+        total = sum(len(r) for r in rows)
+        if not (1 <= len(rows) <= 10**4 and 1 <= total <= 10**5 and 1 <= k <= min(total, 10**4)):
+            return False
+        return all(len(r) <= 10**4 and all(-10**9 <= v <= 10**9 for v in r) and all(r[i] <= r[i + 1] for i in range(len(r) - 1)) for r in rows)
+  tricky_inputs:
+    - {args: {rows: [[7]], k: 1}, why_tricky: One score in total}
+    - {args: {rows: [[], [3], []], k: 1}, why_tricky: Empty rows around the only score}
+    - {args: {rows: [[2, 2, 2], [2]], k: 4}, why_tricky: "All equal; k = total"}
+    - {args: {rows: [[1, 2, 3], [10]], k: 2}, why_tricky: "After the 10, the next largest is in another row"}
+    - {args: {rows: [[-9, -1], [-5]], k: 3}, why_tricky: "Negatives; the smallest overall"}
+    - {args: {rows: [[-1000000000, 1000000000], [1000000000]], k: 2}, why_tricky: Extreme values and duplicates across rows}
+  optimal_time: O((r + k) log r)
+  optimal_space: O(r)
+  hints:
+    - Where in each row is its largest value?
+    - "The next largest overall is always the last not-yet-used element of some row."
+    - "Max-heap of each row's last element with its row and index; pop k times, pushing the element before each popped one."
+  followups:
+    - question: "Why does each pop only need to push one new element?"
+      key_points: ["Only the row you popped from has a new candidate", "Its next candidate is the element just before"]
+    - question: "How would this change if you wanted the k-th smallest?"
+      key_points: ["Start from the first element of each row", "Use a min-heap", "Push the next element after each pop"]
+    - question: "When would a binary search on the answer be better?"
+      key_points: ["When k is huge (close to the total)", "Count values >= mid in each row with binary search", "O(r log n log range)"]
+    - question: "Why do you store the row index in the heap tuple?"
+      key_points: ["To know which row to continue", "Ties on value compare the next field, so it must be comparable"]
+
+- key: kth-largest--top-k-frequent
+  base_slug: kth-largest
+  source: session
+  twist_type: output
+  twist_summary: Return the k most frequent values instead of the k-th largest value.
+  title: Most common values
+  difficulty: medium
+  statement: |
+    a lists the product IDs of today's orders. Return the k IDs ordered most often, sorted by count from highest
+    to lowest; when counts tie, the smaller ID comes first.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "-10^9 ≤ a[i] ≤ 10^9"
+    - "1 ≤ k ≤ number of distinct values in a"
+  signature: {name: top_k_frequent, params: [{name: a, type: "int[]"}, {name: k, type: int}], returns: "int[]"}
+  examples:
+    - args: {a: [4, 1, 4, 2, 2, 4, 3], k: 2}
+      output: [4, 2]
+    - args: {a: [5, 6, 5, 6, 7], k: 2}
+      output: [5, 6]
+      explanation: "5 and 6 both appear twice; the smaller ID comes first."
+  approach: |
+    Count with a hash map. Keep a min-heap of size k keyed by (count, -value) so the "worst" candidate is on top;
+    for each distinct value push and pop when the heap grows beyond k. Finally sort the k survivors by
+    (-count, value). O(n + d log k) where d is the number of distinct values. (Bucket sort by count is another O(n)
+    approach.)
+  reference_solution: |
+    import heapq
+    from collections import Counter
+
+    def top_k_frequent(a, k):
+        counts = Counter(a)
+        heap = []
+        for v, c in counts.items():
+            heapq.heappush(heap, (c, -v))
+            if len(heap) > k:
+                heapq.heappop(heap)
+        best = sorted(heap, key=lambda t: (-t[0], -t[1]))
+        return [-negv for _, negv in best]
+  brute_force: |
+    def top_k_frequent(a, k):
+        counts = {}
+        for v in a:
+            counts[v] = counts.get(v, 0) + 1
+        order = sorted(counts, key=lambda v: (-counts[v], v))
+        return order[:k]
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            a = [rng.randint(-10**9, 10**9) if rng.random() < 0.3 else rng.randint(0, 1000) for _ in range(n)]
+            return {"a": a, "k": rng.randint(1, len(set(a)))}
+        n = rng.randint(1, 8 if size == "small" else 30)
+        a = [rng.randint(-3, 3) for _ in range(n)]
+        return {"a": a, "k": rng.randint(1, len(set(a)))}
+  input_validator: |
+    def valid(a, k):
+        return 1 <= len(a) <= 10**5 and 1 <= k <= len(set(a)) and all(-10**9 <= v <= 10**9 for v in a)
+  tricky_inputs:
+    - {args: {a: [9], k: 1}, why_tricky: Single order}
+    - {args: {a: [3, 1, 2], k: 3}, why_tricky: "All counts equal: sorted by ID"}
+    - {args: {a: [-1, -1, 2, 2, 0], k: 2}, why_tricky: "Tie between a negative and a positive ID"}
+    - {args: {a: [7, 7, 7, 1, 2, 3], k: 1}, why_tricky: "One clear winner"}
+    - {args: {a: [5, 4, 4, 5, 3, 3], k: 2}, why_tricky: "Three-way tie, only two fit: 3 and 4 win"}
+    - {args: {a: [1000000000, -1000000000, 1000000000], k: 2}, why_tricky: Extreme IDs}
+  optimal_time: O(n + d log k)
+  optimal_space: O(d)
+  hints:
+    - First, how do you know how often each ID appears?
+    - "You only need the k best (count, ID) pairs. Which structure keeps the k best cheaply?"
+    - "A min-heap of size k ordered so the worst candidate is on top; pop when it grows past k; sort the survivors at the end."
+  followups:
+    - question: "Why a min-heap when you want the largest counts?"
+      key_points: ["The top is the weakest of the k kept", "Easy to evict when a better one comes", "Size stays k"]
+    - question: "Describe an O(n) approach."
+      key_points: ["Bucket sort by count", "Buckets 1..n", "Walk from high counts down, sorting ties within a bucket"]
+    - question: "How did you encode the tie rule in the heap?"
+      key_points: ["Key (count, -ID)", "Smaller count or larger ID is worse", "So it is popped first"]
+    - question: "What if the data were a stream too large to store?"
+      key_points: ["Approximate counting (Count-Min sketch, heavy hitters)", "Exact answers need the counts"]
+
+- key: kth-largest--running
+  base_slug: kth-largest
+  source: session
+  twist_type: combine
+  twist_summary: Report the k-th largest after every new value (a stream), combining heaps with a scan.
+  title: K-th best so far
+  difficulty: medium
+  statement: |
+    Scores arrive one at a time: a[0], a[1], ... After each score arrives, report the k-th largest score seen so
+    far (counting duplicates separately), or -1 if fewer than k scores have arrived. Return the list of reports.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "1 ≤ k ≤ n"
+    - "0 ≤ a[i] ≤ 10^9"
+  signature: {name: running_kth, params: [{name: a, type: "int[]"}, {name: k, type: int}], returns: "int[]"}
+  examples:
+    - args: {a: [5, 1, 7, 3, 7], k: 2}
+      output: [-1, 1, 5, 5, 7]
+    - args: {a: [4, 4], k: 1}
+      output: [4, 4]
+  approach: |
+    Keep a min-heap of the k largest values seen so far. For each new value: if the heap has fewer than k items,
+    push; else if the value is larger than the top, replace the top. Report the top once the heap holds k items,
+    otherwise -1. O(n log k).
+  reference_solution: |
+    import heapq
+
+    def running_kth(a, k):
+        heap = []
+        out = []
+        for x in a:
+            if len(heap) < k:
+                heapq.heappush(heap, x)
+            elif x > heap[0]:
+                heapq.heapreplace(heap, x)
+            out.append(heap[0] if len(heap) == k else -1)
+        return out
+  brute_force: |
+    def running_kth(a, k):
+        out = []
+        for i in range(len(a)):
+            seen = sorted(a[:i + 1], reverse=True)
+            out.append(seen[k - 1] if len(seen) >= k else -1)
+        return out
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            return {"a": [rng.randint(0, 10**9) for _ in range(n)], "k": rng.choice([1, 100, n // 2, n])}
+        n = rng.randint(1, 8 if size == "small" else 30)
+        return {"a": [rng.randint(0, 9) for _ in range(n)], "k": rng.randint(1, n)}
+  input_validator: |
+    def valid(a, k):
+        return 1 <= len(a) <= 10**5 and 1 <= k <= len(a) and all(0 <= v <= 10**9 for v in a)
+  tricky_inputs:
+    - {args: {a: [3], k: 1}, why_tricky: Single score}
+    - {args: {a: [1, 2, 3], k: 3}, why_tricky: "k = n: only the last report is not -1"}
+    - {args: {a: [9, 8, 7, 6], k: 2}, why_tricky: "Decreasing: new values never enter the heap"}
+    - {args: {a: [2, 2, 2, 2], k: 2}, why_tricky: "Duplicates count separately"}
+    - {args: {a: [0, 5, 0, 5], k: 2}, why_tricky: "Zero is a real score, different from -1"}
+    - {args: {a: [1000000000, 0, 1000000000], k: 2}, why_tricky: Extreme values}
+  optimal_time: O(n log k)
+  optimal_space: O(k)
+  hints:
+    - Which scores could ever be the k-th largest later on?
+    - "Only the k largest seen so far matter; anything smaller is never needed again."
+    - "Min-heap of size k: its top is the k-th largest; replace the top when a bigger score arrives."
+  followups:
+    - question: "Why is it safe to throw away a score smaller than the heap's top?"
+      key_points: ["Scores only get added", "It is already below k larger scores", "It can never rise into the top k"]
+    - question: "What changes if scores could also be removed?"
+      key_points: ["Discarded scores might matter again", "Need a balanced BST / sorted container or two heaps with lazy deletion"]
+    - question: "How would you report the median after each score?"
+      key_points: ["Two heaps: a max-heap for the lower half and a min-heap for the upper half", "Rebalance sizes", "O(log n) per score"]
+    - question: "Why not sort after every score?"
+      key_points: ["O(n^2 log n) overall", "The heap gives O(n log k)"]

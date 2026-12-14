@@ -1,0 +1,594 @@
+[
+  {
+    "candidate": {
+      "key": "subarray-sum-k--min-length",
+      "base_slug": "subarray-sum-k",
+      "twist_type": "constraint",
+      "twist_summary": "Only subarrays of length at least L count.",
+      "title": "Long enough stretches with sum k",
+      "difficulty": "medium",
+      "statement": "a[i] is a shop's profit (possibly negative) on day i. Count the stretches of consecutive days that are\nat least L days long and whose total profit is exactly k.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "1 ≤ L ≤ n",
+        "-10^4 ≤ a[i] ≤ 10^4",
+        "-10^9 ≤ k ≤ 10^9"
+      ],
+      "signature": {
+        "name": "count_long_stretches",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "k",
+            "type": "int"
+          },
+          {
+            "name": "l",
+            "type": "int"
+          }
+        ],
+        "returns": "long"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              2,
+              -1,
+              1,
+              2,
+              0
+            ],
+            "k": 2,
+            "l": 2
+          },
+          "output": 4,
+          "explanation": "[2, -1, 1], [-1, 1, 2], [-1, 1, 2, 0] and [2, 0]. The single 2s are too short."
+        },
+        {
+          "args": {
+            "a": [
+              5
+            ],
+            "k": 5,
+            "l": 1
+          },
+          "output": 1,
+          "explanation": null
+        }
+      ],
+      "approach": "Let P[0] = 0 and P[j] = a[0] + ... + a[j-1]. Subarray a[i..j-1] has sum P[j] - P[i] and length j - i.\nScan j from L to n. Before handling j, add P[j - L] to a count map (so the map holds P[0..j-L],\nexactly the starts that give length at least L). Add count[P[j] - k] to the answer.\n",
+      "reference_solution": "def count_long_stretches(a, k, l):\n    n = len(a)\n    prefix = [0] * (n + 1)\n    for i, x in enumerate(a):\n        prefix[i + 1] = prefix[i] + x\n    count = {}\n    total = 0\n    for j in range(l, n + 1):\n        p = prefix[j - l]\n        count[p] = count.get(p, 0) + 1\n        total += count.get(prefix[j] - k, 0)\n    return total\n",
+      "brute_force": "def count_long_stretches(a, k, l):\n    n = len(a)\n    total = 0\n    for i in range(n):\n        for j in range(i + l, n + 1):\n            if sum(a[i:j]) == k:\n                total += 1\n    return total\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        if rng.random() < 0.5:\n            return {\"a\": [0] * n, \"k\": 0, \"l\": 1}\n        return {\"a\": [rng.randint(-10**4, 10**4) for _ in range(n)], \"k\": rng.randint(-100, 100), \"l\": rng.randint(1, n)}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    a = [rng.randint(-3, 3) for _ in range(n)]\n    return {\"a\": a, \"k\": rng.randint(-4, 4), \"l\": rng.randint(1, n)}\n",
+      "input_validator": "def valid(a, k, l):\n    n = len(a)\n    return 1 <= n <= 10**5 and 1 <= l <= n and -10**9 <= k <= 10**9 and all(-10**4 <= x <= 10**4 for x in a)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              3
+            ],
+            "k": 3,
+            "l": 1
+          },
+          "why_tricky": "Single element that is itself the answer"
+        },
+        {
+          "args": {
+            "a": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "k": 0,
+            "l": 2
+          },
+          "why_tricky": "Zeros: many overlapping stretches, 3 + 2 + 1 = 6"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              -1,
+              1,
+              -1
+            ],
+            "k": 0,
+            "l": 3
+          },
+          "why_tricky": "Negatives cancel; only length 4 qualifies"
+        },
+        {
+          "args": {
+            "a": [
+              4,
+              1,
+              2
+            ],
+            "k": 7,
+            "l": 3
+          },
+          "why_tricky": "L = n: only the whole array can count"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              2
+            ],
+            "k": 2,
+            "l": 2
+          },
+          "why_tricky": "Every single element sums to k but is too short"
+        },
+        {
+          "args": {
+            "a": [
+              -10000,
+              10000,
+              -10000,
+              10000
+            ],
+            "k": 0,
+            "l": 2
+          },
+          "why_tricky": "Extreme values"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(n)",
+      "hints": [
+        "Write the sum of a[i..j-1] using prefix sums. What does the length condition become?",
+        "For a fixed end j you need starts i with P[i] = P[j] - k and i <= j - L.",
+        "Add P[j - L] to a count map just before you look up P[j] - k, so the map only holds starts far enough back."
+      ],
+      "followups": [
+        {
+          "question": "Why do you insert P[j - L] into the map just before the lookup for j?",
+          "key_points": [
+            "The map must hold exactly P[0..j-L]",
+            "Those are the starts giving length at least L",
+            "Inserting later would miss length exactly L"
+          ]
+        },
+        {
+          "question": "How large can the answer get?",
+          "key_points": [
+            "All zeros with k = 0 and L = 1 gives n(n+1)/2",
+            "About 5 * 10^9 for n = 10^5",
+            "Needs a 64-bit counter"
+          ]
+        },
+        {
+          "question": "How would you count stretches of length at most L instead?",
+          "key_points": [
+            "Remove P[j - L - 1] from the map as j moves",
+            "The map holds a sliding window of prefix sums",
+            "Still O(n)"
+          ]
+        },
+        {
+          "question": "If all values were positive, could you avoid the hash map?",
+          "key_points": [
+            "Prefix sums become strictly increasing",
+            "A sliding window or two pointers works",
+            "O(1) extra space"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 87.8,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        6,
+        1,
+        1,
+        0,
+        4
+      ],
+      "example_outputs": [
+        4,
+        1
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:15:39Z"
+  },
+  {
+    "candidate": {
+      "key": "subarray-sum-k--longest",
+      "base_slug": "subarray-sum-k",
+      "twist_type": "output",
+      "twist_summary": "Return the length of the longest subarray with sum k instead of counting them.",
+      "title": "Longest run with sum k",
+      "difficulty": "medium",
+      "statement": "a[i] is the change in a player's score in round i (it can be negative). Find the longest run of\nconsecutive rounds whose changes add up to exactly k, and return its length. Return 0 if there is none.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "-10^4 ≤ a[i] ≤ 10^4",
+        "-10^9 ≤ k ≤ 10^9"
+      ],
+      "signature": {
+        "name": "longest_run",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "k",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              1,
+              -1,
+              5,
+              -2,
+              3
+            ],
+            "k": 3
+          },
+          "output": 4,
+          "explanation": "1 - 1 + 5 - 2 = 3 over rounds 0 to 3."
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              4
+            ],
+            "k": 1
+          },
+          "output": 0,
+          "explanation": null
+        }
+      ],
+      "approach": "Keep a map from each prefix sum to the FIRST index where it occurs, starting with {0: 0}.\nFor each j (1..n) with prefix sum P[j], if P[j] - k is in the map at index i, the run i..j-1 has sum k\nand length j - i; keep the maximum. Store P[j] only if it isn't in the map yet (first index gives the longest run).\n",
+      "reference_solution": "def longest_run(a, k):\n    first = {0: 0}\n    best = 0\n    p = 0\n    for j, x in enumerate(a, start=1):\n        p += x\n        i = first.get(p - k)\n        if i is not None and j - i > best:\n            best = j - i\n        if p not in first:\n            first[p] = j\n    return best\n",
+      "brute_force": "def longest_run(a, k):\n    n = len(a)\n    best = 0\n    for i in range(n):\n        for j in range(i + 1, n + 1):\n            if sum(a[i:j]) == k:\n                best = max(best, j - i)\n    return best\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        return {\"a\": [rng.randint(-10**4, 10**4) for _ in range(n)], \"k\": rng.randint(-50, 50)}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    return {\"a\": [rng.randint(-3, 3) for _ in range(n)], \"k\": rng.randint(-4, 4)}\n",
+      "input_validator": "def valid(a, k):\n    return 1 <= len(a) <= 10**5 and -10**9 <= k <= 10**9 and all(-10**4 <= x <= 10**4 for x in a)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              7
+            ],
+            "k": 7
+          },
+          "why_tricky": "Single element"
+        },
+        {
+          "args": {
+            "a": [
+              0,
+              0,
+              0
+            ],
+            "k": 0
+          },
+          "why_tricky": "Whole array works; the first index of prefix 0 must stay 0"
+        },
+        {
+          "args": {
+            "a": [
+              3,
+              -3,
+              3,
+              -3,
+              3
+            ],
+            "k": 3
+          },
+          "why_tricky": "Repeated prefix sums; only the first occurrence gives the longest"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ],
+            "k": 10
+          },
+          "why_tricky": "No run works"
+        },
+        {
+          "args": {
+            "a": [
+              -1,
+              -1,
+              2,
+              -1
+            ],
+            "k": -1
+          },
+          "why_tricky": "Negative k and a run in the middle"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              -5,
+              5
+            ],
+            "k": 0
+          },
+          "why_tricky": "Two runs of length 2 sum to 0 and a run of length 3 sums to 5"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(n)",
+      "hints": [
+        "The sum of a run is a difference of two prefix sums.",
+        "For the end j, the best start is the earliest i with P[i] = P[j] - k.",
+        "Map each prefix sum to its first index (with P[0] = 0 at index 0) and never overwrite it."
+      ],
+      "followups": [
+        {
+          "question": "Why must you never overwrite a prefix sum that is already in the map?",
+          "key_points": [
+            "The earliest start gives the longest run",
+            "Overwriting would keep a later, shorter start"
+          ]
+        },
+        {
+          "question": "Why does the map start with prefix sum 0 at index 0?",
+          "key_points": [
+            "Runs that start at index 0",
+            "Without it a prefix equal to k is missed"
+          ]
+        },
+        {
+          "question": "How would you return the shortest run instead?",
+          "key_points": [
+            "Store the latest index of each prefix sum",
+            "Overwrite on every occurrence",
+            "Take the minimum j - i"
+          ]
+        },
+        {
+          "question": "If all values were positive, what simpler approach works?",
+          "key_points": [
+            "Sliding window",
+            "Grow right, shrink left while the sum exceeds k",
+            "O(1) extra space"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 142.6,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        3,
+        5,
+        0,
+        4,
+        2
+      ],
+      "example_outputs": [
+        4,
+        0
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:15:39Z"
+  },
+  {
+    "candidate": {
+      "key": "subarray-sum-k--divisible",
+      "base_slug": "subarray-sum-k",
+      "twist_type": "condition",
+      "twist_summary": "Count subarrays whose sum is divisible by m instead of equal to k.",
+      "title": "Stretches divisible by m",
+      "difficulty": "medium",
+      "statement": "A machine logs signed readings a[0..n-1]. Count the stretches of consecutive readings whose total is\ndivisible by m (a total of 0 counts as divisible).\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "-10^4 ≤ a[i] ≤ 10^4",
+        "2 ≤ m ≤ 10^4"
+      ],
+      "signature": {
+        "name": "count_divisible",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "m",
+            "type": "int"
+          }
+        ],
+        "returns": "long"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              4,
+              5,
+              0,
+              -2,
+              -3,
+              1
+            ],
+            "m": 5
+          },
+          "output": 7,
+          "explanation": null
+        },
+        {
+          "args": {
+            "a": [
+              3
+            ],
+            "m": 2
+          },
+          "output": 0,
+          "explanation": null
+        }
+      ],
+      "approach": "A stretch a[i..j-1] has total P[j] - P[i], which is divisible by m exactly when P[i] and P[j] have the same\nremainder mod m. Count prefix remainders (starting with remainder 0 once) and for each new prefix add the\nnumber of earlier prefixes with the same remainder. Normalise negative remainders into 0..m-1.\n",
+      "reference_solution": "def count_divisible(a, m):\n    seen = [0] * m\n    seen[0] = 1\n    total = 0\n    r = 0\n    for x in a:\n        r = (r + x) % m\n        total += seen[r]\n        seen[r] += 1\n    return total\n",
+      "brute_force": "def count_divisible(a, m):\n    n = len(a)\n    total = 0\n    for i in range(n):\n        for j in range(i + 1, n + 1):\n            if sum(a[i:j]) % m == 0:\n                total += 1\n    return total\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        return {\"a\": [rng.randint(-10**4, 10**4) for _ in range(n)], \"m\": rng.randint(2, 10**4)}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    return {\"a\": [rng.randint(-6, 6) for _ in range(n)], \"m\": rng.randint(2, 6)}\n",
+      "input_validator": "def valid(a, m):\n    return 1 <= len(a) <= 10**5 and 2 <= m <= 10**4 and all(-10**4 <= x <= 10**4 for x in a)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              6
+            ],
+            "m": 3
+          },
+          "why_tricky": "Single element that is divisible"
+        },
+        {
+          "args": {
+            "a": [
+              -1,
+              1
+            ],
+            "m": 2
+          },
+          "why_tricky": "Negative remainders: in C++ and Java, -1 % 2 is -1, not 1"
+        },
+        {
+          "args": {
+            "a": [
+              0,
+              0,
+              0
+            ],
+            "m": 7
+          },
+          "why_tricky": "Every stretch sums to 0, which is divisible: 6 stretches"
+        },
+        {
+          "args": {
+            "a": [
+              -3,
+              -3,
+              -3
+            ],
+            "m": 3
+          },
+          "why_tricky": "All negative multiples of m"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "m": 10000
+          },
+          "why_tricky": "Large m that nothing reaches"
+        },
+        {
+          "args": {
+            "a": [
+              10000,
+              -10000,
+              9999
+            ],
+            "m": 9999
+          },
+          "why_tricky": "Extreme values"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(m)",
+      "hints": [
+        "When is P[j] - P[i] divisible by m, in terms of remainders?",
+        "Two prefix sums with the same remainder mod m bound a divisible stretch.",
+        "Count remainders of prefix sums (remainder 0 counted once at the start); add the count before incrementing."
+      ],
+      "followups": [
+        {
+          "question": "How do you handle negative numbers when taking remainders in C++ or Java?",
+          "key_points": [
+            "% can return a negative value there",
+            "Use ((x % m) + m) % m",
+            "Python's % is already non-negative"
+          ]
+        },
+        {
+          "question": "Why do you start with one prefix of remainder 0?",
+          "key_points": [
+            "It stands for the empty prefix P[0] = 0",
+            "Counts stretches that start at index 0"
+          ]
+        },
+        {
+          "question": "Your space is O(m). When would a hash map be better than an array?",
+          "key_points": [
+            "When m is huge, like 10^9",
+            "Only at most n + 1 distinct remainders appear"
+          ]
+        },
+        {
+          "question": "How would you find the longest divisible stretch instead?",
+          "key_points": [
+            "Store the first index of each remainder",
+            "Answer is the max j - first[r]"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 59.6,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        1,
+        6,
+        6,
+        0,
+        3
+      ],
+      "example_outputs": [
+        7,
+        0
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:15:39Z"
+  }
+]

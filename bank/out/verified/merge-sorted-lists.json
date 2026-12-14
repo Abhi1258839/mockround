@@ -1,0 +1,689 @@
+[
+  {
+    "candidate": {
+      "key": "merge-sorted-lists--drop-duplicates",
+      "base_slug": "merge-sorted-lists",
+      "twist_type": "condition",
+      "twist_summary": "The merged list must keep each value only once.",
+      "title": "Merge without repeats",
+      "difficulty": "easy",
+      "statement": "Two singly linked lists are each sorted in non-decreasing order and may contain repeated values. Merge them\ninto one list sorted in increasing order in which every value appears exactly once. Reuse the existing nodes\nand return the head.\n",
+      "constraints": [
+        "0 ≤ length of each list ≤ 5 * 10^4",
+        "-10^9 ≤ node value ≤ 10^9"
+      ],
+      "signature": {
+        "name": "merge_unique",
+        "params": [
+          {
+            "name": "a",
+            "type": "ListNode"
+          },
+          {
+            "name": "b",
+            "type": "ListNode"
+          }
+        ],
+        "returns": "ListNode"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              1,
+              3,
+              3,
+              7
+            ],
+            "b": [
+              2,
+              3,
+              8
+            ]
+          },
+          "output": [
+            1,
+            2,
+            3,
+            7,
+            8
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "a": [],
+            "b": [
+              4,
+              4
+            ]
+          },
+          "output": [
+            4
+          ],
+          "explanation": null
+        }
+      ],
+      "approach": "Standard merge with a dummy head and a tail pointer. Each step takes the smaller front node (either if equal);\nattach it only if the list is empty so far or its value differs from tail's value. Advance the list you took\nfrom. At the end, process the leftover list the same way, and finish with tail.next = None.\n",
+      "reference_solution": "def merge_unique(a, b):\n    dummy = ListNode()\n    tail = dummy\n    while a or b:\n        if b is None or (a is not None and a.val <= b.val):\n            node, a = a, a.next\n        else:\n            node, b = b, b.next\n        if tail is dummy or tail.val != node.val:\n            tail.next = node\n            tail = node\n    tail.next = None\n    return dummy.next\n",
+      "brute_force": "def merge_unique(a, b):\n    vals = set()\n    for node in (a, b):\n        while node:\n            vals.add(node.val)\n            node = node.next\n    dummy = ListNode()\n    tail = dummy\n    for v in sorted(vals):\n        tail.next = ListNode(v)\n        tail = tail.next\n    return dummy.next\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        return {\"a\": sorted(rng.randint(-10**9, 10**9) for _ in range(5 * 10**4)),\n                \"b\": sorted(rng.randint(-10**9, 10**9) for _ in range(5 * 10**4))}\n    top = 6 if size == \"small\" else 15\n    return {\"a\": sorted(rng.randint(-4, 4) for _ in range(rng.randint(0, top))),\n            \"b\": sorted(rng.randint(-4, 4) for _ in range(rng.randint(0, top)))}\n",
+      "input_validator": "def valid(a, b):\n    ok = lambda xs: len(xs) <= 5 * 10**4 and all(-10**9 <= v <= 10**9 for v in xs) and all(xs[i] <= xs[i + 1] for i in range(len(xs) - 1))\n    return ok(a) and ok(b)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [],
+            "b": []
+          },
+          "why_tricky": "Both empty"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              5,
+              5
+            ],
+            "b": []
+          },
+          "why_tricky": "One empty list with repeats: [5]"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2
+            ],
+            "b": [
+              1,
+              2
+            ]
+          },
+          "why_tricky": "Identical lists"
+        },
+        {
+          "args": {
+            "a": [
+              -3,
+              0
+            ],
+            "b": [
+              0,
+              0,
+              9
+            ]
+          },
+          "why_tricky": "Duplicate across both lists and within one"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ],
+            "b": [
+              4,
+              5,
+              6
+            ]
+          },
+          "why_tricky": "No overlap; one list is exhausted first"
+        },
+        {
+          "args": {
+            "a": [
+              7
+            ],
+            "b": [
+              7
+            ]
+          },
+          "why_tricky": "Single equal nodes: the last kept node's next must be cut"
+        }
+      ],
+      "optimal_time": "O(n + m)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "Start from the ordinary merge. When should a node not be attached?",
+        "A node is a duplicate exactly when its value equals the last node you attached.",
+        "Attach only when tail is the dummy or tail.val differs; at the end set tail.next = None."
+      ],
+      "followups": [
+        {
+          "question": "Why do you need tail.next = None at the end?",
+          "key_points": [
+            "The last attached node may still point at a skipped duplicate",
+            "That would put repeats back in the list"
+          ]
+        },
+        {
+          "question": "Why compare with the tail instead of the next node in the same list?",
+          "key_points": [
+            "Duplicates can come from different lists",
+            "The tail sees both"
+          ]
+        },
+        {
+          "question": "How would you keep values that appear in both lists only?",
+          "key_points": [
+            "Intersection: advance the smaller",
+            "Attach when the fronts are equal and differ from the tail"
+          ]
+        },
+        {
+          "question": "What happens to the skipped nodes?",
+          "key_points": [
+            "They are unlinked",
+            "In C++ you might need to free them",
+            "In Java or Python the garbage collector handles it"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 188.1,
+      "failures": [],
+      "tricky_expected": [
+        [],
+        [
+          5
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          -3,
+          0,
+          9
+        ],
+        [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        [
+          7
+        ]
+      ],
+      "example_outputs": [
+        [
+          1,
+          2,
+          3,
+          7,
+          8
+        ],
+        [
+          4
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:19:26Z"
+  },
+  {
+    "candidate": {
+      "key": "merge-sorted-lists--k-sorted-lists",
+      "base_slug": "merge-sorted-lists",
+      "twist_type": "structure",
+      "twist_summary": "Merge k sorted lists (given as arrays) instead of two.",
+      "title": "Merge many sorted lists",
+      "difficulty": "medium",
+      "statement": "Each of k exam halls sends its scores as a list sorted in non-decreasing order. lists[i] is hall i's list.\nReturn one list with every score from every hall, sorted in non-decreasing order.\n",
+      "constraints": [
+        "0 ≤ k ≤ 10^4",
+        "0 ≤ len(lists[i]) ≤ 500",
+        "total number of scores ≤ 10^5",
+        "-10^9 ≤ score ≤ 10^9"
+      ],
+      "signature": {
+        "name": "merge_all",
+        "params": [
+          {
+            "name": "lists",
+            "type": "int[][]"
+          }
+        ],
+        "returns": "int[]"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "lists": [
+              [
+                1,
+                4,
+                9
+              ],
+              [
+                2,
+                3
+              ],
+              [],
+              [
+                4
+              ]
+            ]
+          },
+          "output": [
+            1,
+            2,
+            3,
+            4,
+            4,
+            9
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "lists": []
+          },
+          "output": [],
+          "explanation": null
+        }
+      ],
+      "approach": "Min-heap of (value, list index, position) holding the current front of each non-empty list. Pop the smallest,\nappend it, and push the next element from the same list. O(N log k) for N total elements.\n(Alternative: merge lists in pairs, also O(N log k).)\n",
+      "reference_solution": "import heapq\n\ndef merge_all(lists):\n    heap = [(lst[0], i, 0) for i, lst in enumerate(lists) if lst]\n    heapq.heapify(heap)\n    out = []\n    while heap:\n        v, i, j = heapq.heappop(heap)\n        out.append(v)\n        if j + 1 < len(lists[i]):\n            heapq.heappush(heap, (lists[i][j + 1], i, j + 1))\n    return out\n",
+      "brute_force": "def merge_all(lists):\n    out = []\n    for lst in lists:\n        out += lst\n    out.sort()\n    return out\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        k = rng.choice([200, 10**4])\n        per = 10**5 // k\n        return {\"lists\": [sorted(rng.randint(-10**9, 10**9) for _ in range(min(per, 500))) for _ in range(k)]}\n    k = rng.randint(0, 4 if size == \"small\" else 10)\n    top = 4 if size == \"small\" else 8\n    return {\"lists\": [sorted(rng.randint(-5, 5) for _ in range(rng.randint(0, top))) for _ in range(k)]}\n",
+      "input_validator": "def valid(lists):\n    if len(lists) > 10**4 or sum(len(l) for l in lists) > 10**5:\n        return False\n    for l in lists:\n        if len(l) > 500 or any(not -10**9 <= v <= 10**9 for v in l) or any(l[i] > l[i + 1] for i in range(len(l) - 1)):\n            return False\n    return True\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "lists": []
+          },
+          "why_tricky": "No lists at all"
+        },
+        {
+          "args": {
+            "lists": [
+              [],
+              [],
+              []
+            ]
+          },
+          "why_tricky": "Only empty lists"
+        },
+        {
+          "args": {
+            "lists": [
+              [
+                3,
+                3,
+                3
+              ]
+            ]
+          },
+          "why_tricky": "One list"
+        },
+        {
+          "args": {
+            "lists": [
+              [
+                1,
+                5
+              ],
+              [
+                1,
+                5
+              ],
+              [
+                1,
+                5
+              ]
+            ]
+          },
+          "why_tricky": "Identical lists and ties"
+        },
+        {
+          "args": {
+            "lists": [
+              [
+                -2
+              ],
+              [
+                10,
+                11,
+                12
+              ],
+              [],
+              [
+                0
+              ]
+            ]
+          },
+          "why_tricky": "Mixed lengths and an empty list in the middle"
+        },
+        {
+          "args": {
+            "lists": [
+              [
+                1000000000
+              ],
+              [
+                -1000000000
+              ]
+            ]
+          },
+          "why_tricky": "Extreme values"
+        }
+      ],
+      "optimal_time": "O(N log k)",
+      "optimal_space": "O(k) besides the output",
+      "hints": [
+        "Which elements could be the next smallest overall?",
+        "Only the current front of each list can be next. You need the minimum of k fronts, repeatedly.",
+        "Keep the fronts in a min-heap with their list index and position; pop the smallest and push its successor."
+      ],
+      "followups": [
+        {
+          "question": "Why store the list index and position in the heap?",
+          "key_points": [
+            "To know where the next element comes from",
+            "Also breaks ties without comparing lists"
+          ]
+        },
+        {
+          "question": "Compare the heap with merging lists one by one into a running result.",
+          "key_points": [
+            "One by one can be O(N k)",
+            "Heap is O(N log k)",
+            "Pairwise divide and conquer is also O(N log k)"
+          ]
+        },
+        {
+          "question": "What if the lists were too big for memory and stored on disk?",
+          "key_points": [
+            "External merge sort",
+            "Read each file in buffered chunks",
+            "Same heap of fronts"
+          ]
+        },
+        {
+          "question": "What is the heap's size, and why does it matter?",
+          "key_points": [
+            "At most k entries",
+            "Each operation is O(log k), not O(log N)"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 245.9,
+      "failures": [],
+      "tricky_expected": [
+        [],
+        [],
+        [
+          3,
+          3,
+          3
+        ],
+        [
+          1,
+          1,
+          1,
+          5,
+          5,
+          5
+        ],
+        [
+          -2,
+          0,
+          10,
+          11,
+          12
+        ],
+        [
+          -1000000000,
+          1000000000
+        ]
+      ],
+      "example_outputs": [
+        [
+          1,
+          2,
+          3,
+          4,
+          4,
+          9
+        ],
+        []
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:19:26Z"
+  },
+  {
+    "candidate": {
+      "key": "merge-sorted-lists--kth-of-merged",
+      "base_slug": "merge-sorted-lists",
+      "twist_type": "output",
+      "twist_summary": "Return only the k-th smallest value of the merged list, without building it.",
+      "title": "K-th value of two sorted lists",
+      "difficulty": "easy",
+      "statement": "Two singly linked lists are each sorted in non-decreasing order. If you merged them, what would the k-th\nvalue (1-based) of the merged list be? Return it without changing or building any list.\n",
+      "constraints": [
+        "1 ≤ total number of nodes ≤ 10^5",
+        "1 ≤ k ≤ total number of nodes",
+        "-10^9 ≤ node value ≤ 10^9"
+      ],
+      "signature": {
+        "name": "kth_merged",
+        "params": [
+          {
+            "name": "a",
+            "type": "ListNode"
+          },
+          {
+            "name": "b",
+            "type": "ListNode"
+          },
+          {
+            "name": "k",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              1,
+              4,
+              6
+            ],
+            "b": [
+              2,
+              3,
+              9
+            ],
+            "k": 4
+          },
+          "output": 4,
+          "explanation": "Merged: 1, 2, 3, 4, 6, 9."
+        },
+        {
+          "args": {
+            "a": [],
+            "b": [
+              5,
+              7
+            ],
+            "k": 2
+          },
+          "output": 7,
+          "explanation": null
+        }
+      ],
+      "approach": "Walk both lists like a merge but only count: k times, take the smaller front (either on a tie) and advance it.\nThe last value taken is the answer. O(k) time, O(1) space.\n",
+      "reference_solution": "def kth_merged(a, b, k):\n    val = None\n    for _ in range(k):\n        if b is None or (a is not None and a.val <= b.val):\n            val, a = a.val, a.next\n        else:\n            val, b = b.val, b.next\n    return val\n",
+      "brute_force": "def kth_merged(a, b, k):\n    vals = []\n    for node in (a, b):\n        while node:\n            vals.append(node.val)\n            node = node.next\n    return sorted(vals)[k - 1]\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 5 * 10**4\n        a = sorted(rng.randint(-10**9, 10**9) for _ in range(n))\n        b = sorted(rng.randint(-10**9, 10**9) for _ in range(n))\n        return {\"a\": a, \"b\": b, \"k\": rng.randint(1, 2 * n)}\n    top = 6 if size == \"small\" else 15\n    a = sorted(rng.randint(-5, 5) for _ in range(rng.randint(0, top)))\n    b = sorted(rng.randint(-5, 5) for _ in range(rng.randint(0 if a else 1, top)))\n    return {\"a\": a, \"b\": b, \"k\": rng.randint(1, len(a) + len(b))}\n",
+      "input_validator": "def valid(a, b, k):\n    srt = lambda xs: all(xs[i] <= xs[i + 1] for i in range(len(xs) - 1))\n    total = len(a) + len(b)\n    return (1 <= total <= 10**5 and 1 <= k <= total and srt(a) and srt(b)\n            and all(-10**9 <= v <= 10**9 for v in a + b))\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              3
+            ],
+            "b": [],
+            "k": 1
+          },
+          "why_tricky": "One node in total"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ],
+            "b": [
+              10,
+              20
+            ],
+            "k": 5
+          },
+          "why_tricky": "k is the last position: one list runs out first"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              5
+            ],
+            "b": [
+              5,
+              5
+            ],
+            "k": 3
+          },
+          "why_tricky": "All values equal"
+        },
+        {
+          "args": {
+            "a": [],
+            "b": [
+              -4,
+              -2,
+              0
+            ],
+            "k": 2
+          },
+          "why_tricky": "First list empty, negatives"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              9
+            ],
+            "b": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "k": 1
+          },
+          "why_tricky": "k = 1: just the smaller head"
+        },
+        {
+          "args": {
+            "a": [
+              -1000000000
+            ],
+            "b": [
+              1000000000
+            ],
+            "k": 2
+          },
+          "why_tricky": "Extreme values"
+        }
+      ],
+      "optimal_time": "O(k)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "Do you need to build the merged list to know its k-th element?",
+        "Merging produces values in order; count instead of linking.",
+        "Advance the smaller front k times and return the last value you passed."
+      ],
+      "followups": [
+        {
+          "question": "If these were arrays instead of lists, how could you do better than O(k)?",
+          "key_points": [
+            "Binary search on how many to take from each",
+            "Discard k/2 elements per step",
+            "O(log k)"
+          ]
+        },
+        {
+          "question": "Why can't you binary search on linked lists?",
+          "key_points": [
+            "No random access",
+            "Reaching the middle costs O(n)"
+          ]
+        },
+        {
+          "question": "How would you find the median of the two lists?",
+          "key_points": [
+            "k = (total + 1) / 2",
+            "For an even total, average the k-th and (k+1)-th"
+          ]
+        },
+        {
+          "question": "What if there were m lists instead of two?",
+          "key_points": [
+            "Min-heap of the fronts",
+            "Pop k times",
+            "O(k log m)"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 197.0,
+      "failures": [],
+      "tricky_expected": [
+        3,
+        20,
+        5,
+        -2,
+        1,
+        1000000000
+      ],
+      "example_outputs": [
+        4,
+        7
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:19:26Z"
+  }
+]

@@ -1,0 +1,658 @@
+[
+  {
+    "candidate": {
+      "key": "subset-sum-count--list-subsets",
+      "base_slug": "subset-sum-count",
+      "twist_type": "output",
+      "twist_summary": "List the subsets themselves (as index lists) instead of counting them.",
+      "title": "Every way to make the total",
+      "difficulty": "medium",
+      "statement": "a lists the prices of items (positive integers). List every set of items whose prices add up to exactly t.\nDescribe each set by its item positions in increasing order, and return the sets in lexicographic order\n(compare position lists element by element; a list that is a prefix of another comes first).\n",
+      "constraints": [
+        "1 ≤ n ≤ 15",
+        "1 ≤ a[i] ≤ 100",
+        "1 ≤ t ≤ 1500"
+      ],
+      "signature": {
+        "name": "all_subsets",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "t",
+            "type": "int"
+          }
+        ],
+        "returns": "int[][]"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              2,
+              3,
+              5,
+              1
+            ],
+            "t": 5
+          },
+          "output": [
+            [
+              0,
+              1
+            ],
+            [
+              2
+            ]
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              1,
+              1
+            ],
+            "t": 2
+          },
+          "output": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              2
+            ],
+            [
+              1,
+              2
+            ]
+          ],
+          "explanation": null
+        }
+      ],
+      "approach": "Backtracking in index order: at each step choose the next position to add (from the last chosen + 1 onwards),\nkeeping a running sum and stopping a branch once it exceeds t (all values are positive). Recording a set when\nthe sum equals t, before trying to extend it, produces the lists in lexicographic order. O(2^n * n) worst case.\n",
+      "reference_solution": "def all_subsets(a, t):\n    out = []\n    path = []\n    def go(start, total):\n        if total == t:\n            out.append(path[:])\n            return\n        for i in range(start, len(a)):\n            if total + a[i] <= t:\n                path.append(i)\n                go(i + 1, total + a[i])\n                path.pop()\n    go(0, 0)\n    return out\n",
+      "brute_force": "def all_subsets(a, t):\n    n = len(a)\n    found = []\n    for mask in range(1, 1 << n):\n        idx = [i for i in range(n) if mask >> i & 1]\n        if sum(a[i] for i in idx) == t:\n            found.append(idx)\n    return sorted(found)\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        return {\"a\": [rng.randint(1, 3) for _ in range(15)], \"t\": rng.randint(5, 20)}\n    n = rng.randint(1, 6 if size == \"small\" else 12)\n    a = [rng.randint(1, 6) for _ in range(n)]\n    return {\"a\": a, \"t\": rng.randint(1, max(1, sum(a)))}\n",
+      "input_validator": "def valid(a, t):\n    return 1 <= len(a) <= 15 and all(1 <= v <= 100 for v in a) and 1 <= t <= 1500\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              4
+            ],
+            "t": 4
+          },
+          "why_tricky": "Single item equal to t"
+        },
+        {
+          "args": {
+            "a": [
+              4
+            ],
+            "t": 3
+          },
+          "why_tricky": "No subset: empty list"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              2
+            ],
+            "t": 4
+          },
+          "why_tricky": "Equal values at different positions are different sets"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ],
+            "t": 6
+          },
+          "why_tricky": "Only the full set"
+        },
+        {
+          "args": {
+            "a": [
+              3,
+              1,
+              2
+            ],
+            "t": 3
+          },
+          "why_tricky": "[0] comes before [1, 2] in lexicographic order"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              5,
+              5,
+              5
+            ],
+            "t": 100
+          },
+          "why_tricky": "t larger than the total"
+        }
+      ],
+      "optimal_time": "O(2^n * n)",
+      "optimal_space": "O(n) besides the output",
+      "hints": [
+        "How do you build every subset without repeats?",
+        "Choose positions in increasing order: each step picks a later position than the last one.",
+        "Backtrack with a running sum; prune when it passes t; record when it equals t."
+      ],
+      "followups": [
+        {
+          "question": "Why is the output already in lexicographic order?",
+          "key_points": [
+            "Positions are tried in increasing order",
+            "A set is recorded before its extensions",
+            "Matches lexicographic order on position lists"
+          ]
+        },
+        {
+          "question": "Why does the pruning rely on positive values?",
+          "key_points": [
+            "Adding an item can only increase the sum",
+            "With zeros or negatives a too-big sum could come back down"
+          ]
+        },
+        {
+          "question": "Why can't you do better than exponential time?",
+          "key_points": [
+            "The output itself can have exponentially many sets",
+            "e.g. all values 1 and t = n/2 gives C(n, n/2) sets"
+          ]
+        },
+        {
+          "question": "How would you return value combinations without duplicates when values repeat?",
+          "key_points": [
+            "Sort the values",
+            "Skip a value equal to the previous one at the same depth"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 12.0,
+      "failures": [],
+      "tricky_expected": [
+        [
+          [
+            0
+          ]
+        ],
+        [],
+        [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            0
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        []
+      ],
+      "example_outputs": [
+        [
+          [
+            0,
+            1
+          ],
+          [
+            2
+          ]
+        ],
+        [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:57Z"
+  },
+  {
+    "candidate": {
+      "key": "subset-sum-count--exactly-m-items",
+      "base_slug": "subset-sum-count",
+      "twist_type": "constraint",
+      "twist_summary": "The subset must contain exactly m items.",
+      "title": "Exactly m items, exact total",
+      "difficulty": "medium",
+      "statement": "a lists the weights of n parcels (positive integers). A box must hold exactly m parcels with a total weight of\nexactly t. Count the different sets of parcel positions that work.\n",
+      "constraints": [
+        "1 ≤ n ≤ 20",
+        "1 ≤ m ≤ n",
+        "1 ≤ a[i] ≤ 1000",
+        "1 ≤ t ≤ 20000"
+      ],
+      "signature": {
+        "name": "count_m_subsets",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "m",
+            "type": "int"
+          },
+          {
+            "name": "t",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "m": 2,
+            "t": 5
+          },
+          "output": 2,
+          "explanation": "{1, 4} and {2, 3}."
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              5,
+              5
+            ],
+            "m": 2,
+            "t": 10
+          },
+          "output": 3,
+          "explanation": null
+        }
+      ],
+      "approach": "Backtracking over positions with (index, items chosen, sum). Prune when the sum exceeds t, when more than m items\nare chosen, or when too few positions remain to reach m. O(C(n, m)) leaves at most.\n(A DP over (count, sum) is an alternative: O(n * m * t).)\n",
+      "reference_solution": "def count_m_subsets(a, m, t):\n    n = len(a)\n    def go(i, k, total):\n        if total > t or k > m:\n            return 0\n        if k == m:\n            return 1 if total == t else 0\n        if n - i < m - k:\n            return 0\n        return go(i + 1, k + 1, total + a[i]) + go(i + 1, k, total)\n    return go(0, 0, 0)\n",
+      "brute_force": "from itertools import combinations\n\ndef count_m_subsets(a, m, t):\n    return sum(1 for combo in combinations(range(len(a)), m) if sum(a[i] for i in combo) == t)\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        a = [rng.randint(1, 10) for _ in range(20)]\n        return {\"a\": a, \"m\": 10, \"t\": sum(a) // 2}\n    n = rng.randint(1, 6 if size == \"small\" else 14)\n    a = [rng.randint(1, 6) for _ in range(n)]\n    return {\"a\": a, \"m\": rng.randint(1, n), \"t\": rng.randint(1, max(1, sum(a)))}\n",
+      "input_validator": "def valid(a, m, t):\n    return 1 <= len(a) <= 20 and 1 <= m <= len(a) and all(1 <= v <= 1000 for v in a) and 1 <= t <= 20000\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              7
+            ],
+            "m": 1,
+            "t": 7
+          },
+          "why_tricky": "Single parcel"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ],
+            "m": 3,
+            "t": 6
+          },
+          "why_tricky": "m = n: the whole set"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ],
+            "m": 3,
+            "t": 5
+          },
+          "why_tricky": "m = n but the total is wrong: 0"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              2,
+              2
+            ],
+            "m": 2,
+            "t": 4
+          },
+          "why_tricky": "Equal weights: C(4, 2) = 6"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              4,
+              2,
+              3
+            ],
+            "m": 1,
+            "t": 3
+          },
+          "why_tricky": "m = 1: count items equal to t"
+        },
+        {
+          "args": {
+            "a": [
+              1000,
+              1000
+            ],
+            "m": 2,
+            "t": 2000
+          },
+          "why_tricky": "Largest weights"
+        }
+      ],
+      "optimal_time": "O(2^n) worst case with pruning, or O(n * m * t) DP",
+      "optimal_space": "O(n) recursion, or O(m * t) for the DP",
+      "hints": [
+        "Compared with plain subset counting, what extra thing must you track?",
+        "Track how many items you've chosen as well as the sum.",
+        "Prune when the sum passes t, when you have m items, or when not enough positions remain."
+      ],
+      "followups": [
+        {
+          "question": "Describe a DP for this.",
+          "key_points": [
+            "dp[k][s] = number of ways to pick k items with sum s",
+            "Process items one by one, iterating k and s downwards",
+            "O(n * m * t)"
+          ]
+        },
+        {
+          "question": "When is the DP better than backtracking?",
+          "key_points": [
+            "When t is small and n is large",
+            "Backtracking is exponential in n"
+          ]
+        },
+        {
+          "question": "Why does the 'too few positions left' check help?",
+          "key_points": [
+            "Cuts branches that can never reach m items",
+            "Big savings when m is close to n"
+          ]
+        },
+        {
+          "question": "Could the count overflow?",
+          "key_points": [
+            "At most C(20, 10) = 184756",
+            "Fits easily in 32 bits"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 155.0,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        1,
+        0,
+        6,
+        1,
+        1
+      ],
+      "example_outputs": [
+        2,
+        3
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  },
+  {
+    "candidate": {
+      "key": "subset-sum-count--unlimited-reuse",
+      "base_slug": "subset-sum-count",
+      "twist_type": "condition",
+      "twist_summary": "Each value may be used any number of times; count combinations of values.",
+      "title": "Ways to pay with unlimited coins",
+      "difficulty": "medium",
+      "statement": "A machine accepts coins with the distinct values in a, and you have as many of each as you like. Count the\ndifferent combinations of coins that add up to exactly t. Order doesn't matter: 2 + 3 and 3 + 2 are the same\ncombination. Paying 0 (t = 0) has exactly one combination: no coins.\n",
+      "constraints": [
+        "1 ≤ n ≤ 100",
+        "1 ≤ a[i] ≤ 5000, all distinct",
+        "0 ≤ t ≤ 5000",
+        "the answer fits in a signed 64-bit integer"
+      ],
+      "signature": {
+        "name": "count_combinations",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "t",
+            "type": "int"
+          }
+        ],
+        "returns": "long"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              5
+            ],
+            "t": 5
+          },
+          "output": 4,
+          "explanation": "5, 2+2+1, 2+1+1+1, 1+1+1+1+1."
+        },
+        {
+          "args": {
+            "a": [
+              2
+            ],
+            "t": 3
+          },
+          "output": 0,
+          "explanation": null
+        }
+      ],
+      "approach": "Unbounded knapsack DP: ways[0] = 1; for each coin value v (outer loop), for s from v to t, add ways[s - v] to\nways[s]. Putting coins in the outer loop counts each combination once, in coin order. O(n * t).\n",
+      "reference_solution": "def count_combinations(a, t):\n    ways = [0] * (t + 1)\n    ways[0] = 1\n    for v in a:\n        for s in range(v, t + 1):\n            ways[s] += ways[s - v]\n    return ways[t]\n",
+      "brute_force": "def count_combinations(a, t):\n    coins = sorted(a)\n    def go(i, remaining):\n        if remaining == 0:\n            return 1\n        if i == len(coins):\n            return 0\n        total = 0\n        k = 0\n        while k * coins[i] <= remaining:\n            total += go(i + 1, remaining - k * coins[i])\n            k += 1\n        return total\n    return go(0, t)\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        vals = rng.sample(range(20, 5001), 100)\n        return {\"a\": vals, \"t\": 5000}\n    n = rng.randint(1, 4 if size == \"small\" else 6)\n    vals = rng.sample(range(1, 10), n)\n    return {\"a\": vals, \"t\": rng.randint(0, 12 if size == \"small\" else 25)}\n",
+      "input_validator": "def valid(a, t):\n    if not (1 <= len(a) <= 100 and len(set(a)) == len(a) and all(1 <= v <= 5000 for v in a) and 0 <= t <= 5000):\n        return False\n    ways = [0] * (t + 1)\n    ways[0] = 1\n    for v in a:\n        for s in range(v, t + 1):\n            ways[s] += ways[s - v]\n    return ways[t] < 2**63\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              3
+            ],
+            "t": 0
+          },
+          "why_tricky": "t = 0: one combination (no coins)"
+        },
+        {
+          "args": {
+            "a": [
+              1
+            ],
+            "t": 7
+          },
+          "why_tricky": "Only ones: exactly one way"
+        },
+        {
+          "args": {
+            "a": [
+              4,
+              6
+            ],
+            "t": 9
+          },
+          "why_tricky": "All coins even, odd target: 0"
+        },
+        {
+          "args": {
+            "a": [
+              7,
+              3
+            ],
+            "t": 10
+          },
+          "why_tricky": "Unsorted input: 3+7 counted once"
+        },
+        {
+          "args": {
+            "a": [
+              10
+            ],
+            "t": 3
+          },
+          "why_tricky": "Coin larger than the target"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "t": 30
+          },
+          "why_tricky": "Many coins; counts grow quickly"
+        }
+      ],
+      "optimal_time": "O(n * t)",
+      "optimal_space": "O(t)",
+      "hints": [
+        "Trying every multiset by backtracking is slow. What smaller question could you reuse?",
+        "ways[s] = number of combinations making s using the coins processed so far.",
+        "Loop over coins outside and sums inside (increasing), adding ways[s - v] to ways[s]."
+      ],
+      "followups": [
+        {
+          "question": "What happens if you swap the loops (sums outside, coins inside)?",
+          "key_points": [
+            "It counts ordered sequences",
+            "2+3 and 3+2 become different",
+            "That's the number of permutations"
+          ]
+        },
+        {
+          "question": "Why does s go upwards in the inner loop?",
+          "key_points": [
+            "ways[s - v] already includes coin v",
+            "That allows using v again",
+            "Downwards would allow each coin once"
+          ]
+        },
+        {
+          "question": "How would you find the fewest coins instead?",
+          "key_points": [
+            "min instead of sum",
+            "best[s] = min(best[s], best[s - v] + 1)"
+          ]
+        },
+        {
+          "question": "How large can the answer get?",
+          "key_points": [
+            "Very large for many small coins",
+            "Use 64-bit or modulo arithmetic"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 39.3,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        1,
+        0,
+        1,
+        0,
+        3590
+      ],
+      "example_outputs": [
+        4,
+        0
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  }
+]

@@ -1,0 +1,468 @@
+[
+  {
+    "candidate": {
+      "key": "longest-substring-without-repeats--k-distinct",
+      "base_slug": "longest-substring-without-repeats",
+      "twist_type": "condition",
+      "twist_summary": "Characters may repeat, but the substring may use at most k different letters.",
+      "title": "Longest stretch with few kinds of letters",
+      "difficulty": "medium",
+      "statement": "A string s records which machine (a lowercase letter) handled each job, in order. Find the longest run of\nconsecutive jobs handled by at most k different machines, and return its length.\n",
+      "constraints": [
+        "1 ≤ len(s) ≤ 10^5",
+        "s has only lowercase letters",
+        "1 ≤ k ≤ 26"
+      ],
+      "signature": {
+        "name": "longest_k_distinct",
+        "params": [
+          {
+            "name": "s",
+            "type": "string"
+          },
+          {
+            "name": "k",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "s": "abaccc",
+            "k": 2
+          },
+          "output": 4,
+          "explanation": "\"accc\" uses only a and c."
+        },
+        {
+          "args": {
+            "s": "abc",
+            "k": 3
+          },
+          "output": 3,
+          "explanation": null
+        }
+      ],
+      "approach": "Sliding window with a count per letter and the number of distinct letters inside.\nExtend the right end; when the distinct count goes above k, move the left end forward, decreasing counts,\nuntil it is k again. Track the largest window.\n",
+      "reference_solution": "def longest_k_distinct(s, k):\n    count = {}\n    left = best = 0\n    for right, ch in enumerate(s):\n        count[ch] = count.get(ch, 0) + 1\n        while len(count) > k:\n            c = s[left]\n            count[c] -= 1\n            if count[c] == 0:\n                del count[c]\n            left += 1\n        best = max(best, right - left + 1)\n    return best\n",
+      "brute_force": "def longest_k_distinct(s, k):\n    best = 0\n    for i in range(len(s)):\n        for j in range(i + 1, len(s) + 1):\n            if len(set(s[i:j])) <= k:\n                best = max(best, j - i)\n    return best\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        letters = \"abcdefghijklmnopqrstuvwxyz\"\n        return {\"s\": \"\".join(rng.choice(letters[:rng.randint(1, 26)]) for _ in range(10**5)), \"k\": rng.randint(1, 26)}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    return {\"s\": \"\".join(rng.choice(\"abcd\") for _ in range(n)), \"k\": rng.randint(1, 4)}\n",
+      "input_validator": "def valid(s, k):\n    return 1 <= len(s) <= 10**5 and s.isascii() and s.isalpha() and s.islower() and 1 <= k <= 26\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "s": "z",
+            "k": 1
+          },
+          "why_tricky": "Single character"
+        },
+        {
+          "args": {
+            "s": "aaaa",
+            "k": 1
+          },
+          "why_tricky": "One letter repeated: the whole string"
+        },
+        {
+          "args": {
+            "s": "abcabc",
+            "k": 26
+          },
+          "why_tricky": "k larger than the alphabet used: whole string"
+        },
+        {
+          "args": {
+            "s": "abcde",
+            "k": 1
+          },
+          "why_tricky": "All different with k = 1: answer 1"
+        },
+        {
+          "args": {
+            "s": "aabbaacc",
+            "k": 2
+          },
+          "why_tricky": "Best window is at the start; the left edge must skip whole runs"
+        },
+        {
+          "args": {
+            "s": "abaccbbb",
+            "k": 2
+          },
+          "why_tricky": "The window must drop the first a but keep later ones"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(1) (at most 26 counts)",
+      "hints": [
+        "If a window has too many different letters, does any window with the same left end and a further right end help?",
+        "Keep a window and the count of each letter in it; shrink from the left when there are too many kinds.",
+        "Remove a letter from the map when its count drops to 0, so the map size is the number of distinct letters."
+      ],
+      "followups": [
+        {
+          "question": "Why is the time O(n) even though there is a loop inside a loop?",
+          "key_points": [
+            "Each index enters the window once and leaves at most once",
+            "Total pointer moves are at most 2n"
+          ]
+        },
+        {
+          "question": "How would you count all substrings with at most k distinct letters?",
+          "key_points": [
+            "For each right end, every window from left..right counts",
+            "Add right - left + 1",
+            "Use a 64-bit total"
+          ]
+        },
+        {
+          "question": "How would you count substrings with exactly k distinct letters?",
+          "key_points": [
+            "atMost(k) - atMost(k - 1)",
+            "Two sliding windows"
+          ]
+        },
+        {
+          "question": "What if the alphabet were all Unicode characters?",
+          "key_points": [
+            "Use a hash map instead of an array of 26",
+            "Space becomes O(min(n, alphabet))"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 70.1,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        4,
+        6,
+        1,
+        6,
+        5
+      ],
+      "example_outputs": [
+        4,
+        3
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:15:39Z"
+  },
+  {
+    "candidate": {
+      "key": "longest-substring-without-repeats--must-contain",
+      "base_slug": "longest-substring-without-repeats",
+      "twist_type": "constraint",
+      "twist_summary": "The repeat-free substring must also contain a given letter.",
+      "title": "Longest repeat-free stretch that includes a letter",
+      "difficulty": "medium",
+      "statement": "s is a string of lowercase letters and x is one lowercase letter. Return the length of the longest substring\nof s in which no letter appears twice and which contains x. Return 0 if x doesn't appear in s.\n",
+      "constraints": [
+        "1 ≤ len(s) ≤ 10^5",
+        "s and x have only lowercase letters; x is one letter"
+      ],
+      "signature": {
+        "name": "longest_with_letter",
+        "params": [
+          {
+            "name": "s",
+            "type": "string"
+          },
+          {
+            "name": "x",
+            "type": "char"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "s": "abcxdbex",
+            "x": "x"
+          },
+          "output": 5,
+          "explanation": "\"cxdbe\" has no repeats and contains x; \"abcxd\" also has length 5."
+        },
+        {
+          "args": {
+            "s": "abc",
+            "x": "z"
+          },
+          "output": 0,
+          "explanation": null
+        }
+      ],
+      "approach": "Run the usual repeat-free sliding window: for each right end r, the left end L(r) is as far left as possible.\nEvery repeat-free substring ending at r starts at or after L(r), so if the last x at or before r is at index\n>= L(r), the window L(r)..r contains x and is the longest such substring ending at r. Otherwise no\nrepeat-free substring ending at r contains x. Take the maximum over r.\n",
+      "reference_solution": "def longest_with_letter(s, x):\n    last = {}\n    left = 0\n    last_x = -1\n    best = 0\n    for r, ch in enumerate(s):\n        if ch in last and last[ch] >= left:\n            left = last[ch] + 1\n        last[ch] = r\n        if ch == x:\n            last_x = r\n        if last_x >= left:\n            best = max(best, r - left + 1)\n    return best\n",
+      "brute_force": "def longest_with_letter(s, x):\n    best = 0\n    for i in range(len(s)):\n        for j in range(i + 1, len(s) + 1):\n            sub = s[i:j]\n            if len(set(sub)) == len(sub) and x in sub:\n                best = max(best, j - i)\n    return best\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        return {\"s\": \"\".join(rng.choice(\"abcdefghijklmnopqrstuvwxyz\") for _ in range(10**5)), \"x\": rng.choice(\"abcxyz\")}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    return {\"s\": \"\".join(rng.choice(\"abcde\") for _ in range(n)), \"x\": rng.choice(\"abcdef\")}\n",
+      "input_validator": "def valid(s, x):\n    ok = lambda t: t.isascii() and t.isalpha() and t.islower()\n    return 1 <= len(s) <= 10**5 and ok(s) and len(x) == 1 and ok(x)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "s": "q",
+            "x": "q"
+          },
+          "why_tricky": "Single character that is x"
+        },
+        {
+          "args": {
+            "s": "q",
+            "x": "r"
+          },
+          "why_tricky": "x is missing"
+        },
+        {
+          "args": {
+            "s": "xx",
+            "x": "x"
+          },
+          "why_tricky": "x itself repeats; answer 1"
+        },
+        {
+          "args": {
+            "s": "abcdeaxa",
+            "x": "x"
+          },
+          "why_tricky": "The longest repeat-free window (abcde) doesn't contain x"
+        },
+        {
+          "args": {
+            "s": "xabcdefgx",
+            "x": "x"
+          },
+          "why_tricky": "x at both ends; each window may hold only one of them"
+        },
+        {
+          "args": {
+            "s": "abab",
+            "x": "b"
+          },
+          "why_tricky": "Short windows only"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(1) (26 letters)",
+      "hints": [
+        "For a fixed right end, which repeat-free substrings end there?",
+        "The longest one ending at r starts at the usual sliding-window left edge; shorter ones are inside it.",
+        "Track the last index of x; the window counts only if that index is at or after the left edge."
+      ],
+      "followups": [
+        {
+          "question": "Why is checking only the longest window for each right end enough?",
+          "key_points": [
+            "Every repeat-free substring ending at r lies inside it",
+            "If it doesn't contain x none of them do",
+            "If it does it is the longest candidate"
+          ]
+        },
+        {
+          "question": "What if the substring had to contain two given letters?",
+          "key_points": [
+            "Track the last index of each",
+            "Both must be at or after the left edge"
+          ]
+        },
+        {
+          "question": "How would you return the substring itself?",
+          "key_points": [
+            "Remember left and r when best improves",
+            "Return s[left:r+1]",
+            "Define a tie rule"
+          ]
+        },
+        {
+          "question": "What is the space complexity, and what if the alphabet were large?",
+          "key_points": [
+            "O(1) for 26 letters",
+            "O(min(n, alphabet)) with a hash map"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 29.5,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        0,
+        1,
+        6,
+        8,
+        2
+      ],
+      "example_outputs": [
+        5,
+        0
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:15:39Z"
+  },
+  {
+    "candidate": {
+      "key": "longest-substring-without-repeats--count-substrings",
+      "base_slug": "longest-substring-without-repeats",
+      "twist_type": "output",
+      "twist_summary": "Count every repeat-free substring instead of finding the longest.",
+      "title": "How many repeat-free substrings?",
+      "difficulty": "medium",
+      "statement": "Count the substrings of s (by position, so equal substrings at different positions count separately) in which\nno character appears twice.\n",
+      "constraints": [
+        "1 ≤ len(s) ≤ 10^5",
+        "s has only lowercase letters"
+      ],
+      "signature": {
+        "name": "count_unique_substrings",
+        "params": [
+          {
+            "name": "s",
+            "type": "string"
+          }
+        ],
+        "returns": "long"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "s": "abca"
+          },
+          "output": 9,
+          "explanation": "a, b, c, a, ab, bc, ca, abc, bca."
+        },
+        {
+          "args": {
+            "s": "aa"
+          },
+          "output": 2,
+          "explanation": null
+        }
+      ],
+      "approach": "Sliding window: for each right end r, the left edge L(r) is the smallest start with no repeats.\nEvery start from L(r) to r also works, so add r - L(r) + 1. Move L past the previous copy of s[r] when needed.\n",
+      "reference_solution": "def count_unique_substrings(s):\n    last = {}\n    left = 0\n    total = 0\n    for r, ch in enumerate(s):\n        if ch in last and last[ch] >= left:\n            left = last[ch] + 1\n        last[ch] = r\n        total += r - left + 1\n    return total\n",
+      "brute_force": "def count_unique_substrings(s):\n    total = 0\n    for i in range(len(s)):\n        for j in range(i + 1, len(s) + 1):\n            sub = s[i:j]\n            if len(set(sub)) == len(sub):\n                total += 1\n    return total\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        return {\"s\": \"\".join(rng.choice(\"abcdefghijklmnopqrstuvwxyz\") for _ in range(10**5))}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    return {\"s\": \"\".join(rng.choice(\"abcd\") for _ in range(n))}\n",
+      "input_validator": "def valid(s):\n    return 1 <= len(s) <= 10**5 and s.isascii() and s.isalpha() and s.islower()\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "s": "z"
+          },
+          "why_tricky": "Single character"
+        },
+        {
+          "args": {
+            "s": "zzzz"
+          },
+          "why_tricky": "All the same: only the single letters count"
+        },
+        {
+          "args": {
+            "s": "abcdefghijklmnopqrstuvwxyz"
+          },
+          "why_tricky": "All different: 26 * 27 / 2 = 351"
+        },
+        {
+          "args": {
+            "s": "abba"
+          },
+          "why_tricky": "The left edge must not move backwards when the old copy is outside the window"
+        },
+        {
+          "args": {
+            "s": "abcabcabc"
+          },
+          "why_tricky": "Repeating pattern"
+        },
+        {
+          "args": {
+            "s": "aab"
+          },
+          "why_tricky": "Repeat at the start"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(1) (26 letters)",
+      "hints": [
+        "If a substring has no repeats, do its shorter suffixes also have none?",
+        "For each end r, the valid starts form one range ending at r.",
+        "Run the repeat-free sliding window and add r - left + 1 for every r."
+      ],
+      "followups": [
+        {
+          "question": "Why can't the left edge move backwards in a string like \"abba\"?",
+          "key_points": [
+            "The old copy of a is already outside the window",
+            "Use max(left, last[ch] + 1)",
+            "Or check last[ch] >= left"
+          ]
+        },
+        {
+          "question": "What is the largest possible answer?",
+          "key_points": [
+            "At most 26 starts per end",
+            "So at most about 26n, about 2.6 * 10^6",
+            "With a bigger alphabet it could reach n(n+1)/2"
+          ]
+        },
+        {
+          "question": "How would you count substrings where some character repeats?",
+          "key_points": [
+            "Total substrings n(n+1)/2 minus repeat-free ones",
+            "Both counts in 64-bit"
+          ]
+        },
+        {
+          "question": "How would you count substrings with each character at most twice?",
+          "key_points": [
+            "Window with counts",
+            "Shrink while a count exceeds 2",
+            "Add r - left + 1"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 45.3,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        4,
+        351,
+        6,
+        24,
+        4
+      ],
+      "example_outputs": [
+        9,
+        2
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:15:39Z"
+  }
+]
