@@ -107,6 +107,8 @@ begin
   if exists (select 1 from information_schema.schemata where schema_name = 'storage') then
     insert into storage.buckets (id, name, public) values ('resumes', 'resumes', false)
       on conflict (id) do nothing;
+    execute 'drop policy if exists "own resume files: read" on storage.objects';
+    execute 'drop policy if exists "own resume files: delete" on storage.objects';
     execute $p$create policy "own resume files: read" on storage.objects for select to authenticated
       using (bucket_id = 'resumes' and (storage.foldername(name))[1] = auth.uid()::text)$p$;
     execute $p$create policy "own resume files: delete" on storage.objects for delete to authenticated
