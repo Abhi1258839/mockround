@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef } from "react";
-import { useSession } from "@/components/interview/SessionProvider";
+import { useEffect, useRef, useState } from "react";
+import { useRoundGuard, useSession } from "@/components/interview/SessionProvider";
 import { RoundHeader } from "@/components/interview/RoundHeader";
 import { InterviewerPanel } from "@/components/interview/InterviewerPanel";
 import { DepthMeter } from "@/components/interview/DepthMeter";
@@ -11,39 +11,50 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { useCountdown, useScriptedReply } from "@/lib/interview/hooks";
-import { nextRound, pathAfter, roundNumber, roundPath, ROUND_LABEL } from "@/lib/interview/flow";
-import { newId, type SessionState } from "@/lib/interview/session";
-import { GOOD_ANSWER_MIN_WORDS, isGoodAnswer } from "@/lib/interview/fundamentals";
-import { topicsForRole } from "@/lib/mock/fundamentals";
-import { ROLES, ROUND_MINUTES } from "@/lib/mock/dashboard";
+import { currentPath, nextRound, roundNumber, roundPath, ROUND_LABEL, ROUND_MINUTES, toMillis } from "@/lib/interview/flow";
+import { fundamentalsResultsSoFar, newId, type LocalState } from "@/lib/interview/session";
+import { GOOD_ANSWER_MIN_WORDS, isGoodAnswer } from "@/lib/interview/display";
+import { ApiError } from "@/lib/api";
 
-type F = SessionState["fundamentals"];
+type F = LocalState["fundamentals"];
 
 export default function FundamentalsPage() {
   const router = useRouter();
-  const { session, update } = useSession();
-  const { config, fundamentals: f } = session;
-  const topics = useMemo(() => topicsForRole(config.role), [config.role]);
+  const { server, local, update, advance } = useSession();
+  const onRound = useRoundGuard("fundamentals");
+  const f = local.fundamentals;
+  const topics = server.fundamentals?.topics ?? [];
   const topic = topics[Math.min(f.subjectIndex, topics.length - 1)];
   const { streaming, say, busy } = useScriptedReply();
   const opened = useRef(false);
-  const msLeft = useCountdown(session.roundStartedAt.fundamentals, ROUND_MINUTES.fundamentals, f.finished);
-  const n = roundNumber(config.rounds, "fundamentals");
-  const next = nextRound(config.rounds, "fundamentals");
-  const roleLabel = ROLES.find((r) => r.id === config.role)?.label ?? config.role;
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const startedAt = toMillis(server.fundamentals?.startedAt);
+  const msLeft = useCountdown(startedAt, ROUND_MINUTES.fundamentals, f.finished);
+  const n = roundNumber(server.rounds, "fundamentals");
+  const next = nextRound(server.rounds, "fundamentals");
+
+  /** Send the results to the server, which scores the round and moves the interview on. */
+  async function finishRound(end = false) {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const results = fundamentalsResultsSoFar(f, topics);
+      const s = await advance(end ? { endInterview: true, fundamentals: results } : { fundamentals: results });
+      router.push(end ? roundPath(s.id, "scorecard") : currentPath(s.id, s.status, s.currentRound));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Something went wrong. Try again.");
+      setPending(false);
+    }
+  }
 
   const setF = (fn: (f: F) => F) => update((s) => ({ ...s, fundamentals: fn(s.fundamentals) }));
   const aiSays = (text: string, then?: (f: F) => F) =>
     say(text, (t) => setF((cur) => ({ ...(then ? then(cur) : cur), chat: [...cur.chat, { id: newId(), speaker: "ai", text: t }] })));
 
   useEffect(() => {
-    if (!session.roundStartedAt.fundamentals) {
-      update((s) => ({ ...s, roundStartedAt: { ...s.roundStartedAt, fundamentals: Date.now() } }));
-    }
-  }, [session.roundStartedAt.fundamentals, update]);
-
-  useEffect(() => {
-    if (f.chat.length === 0 && !opened.current) {
+    if (onRound && topics.length && f.chat.length === 0 && !opened.current) {
       opened.current = true;
       say(`Let's start with ${topics[0].subject}. ${topics[0].levels[0].question}`, (t) =>
         setF((cur) => ({ ...cur, chat: [...cur.chat, { id: newId(), speaker: "ai", text: t }] })),
@@ -53,7 +64,7 @@ export default function FundamentalsPage() {
   }, [f.chat.length]);
 
   useEffect(() => {
-    if (msLeft === 0 && !f.finished && session.roundStartedAt.fundamentals) moveOn(f.level, false, true);
+    if (msLeft === 0 && !f.finished && startedAt) moveOn(f.level, false, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [msLeft]);
 
@@ -88,16 +99,18 @@ export default function FundamentalsPage() {
     }
   }
 
+  if (!onRound || !topic) return <div className="p-8 text-muted">Loading…</div>;
+
   const done = topics.map((_, i) => i < f.subjectIndex || (f.finished && i === f.subjectIndex));
 
   return (
     <>
       <RoundHeader
         title={`Round ${n} · Fundamentals`}
-        subtitle={roleLabel}
+        subtitle={server.roleLabel}
         msLeft={msLeft}
-        onEnd={() => router.push(roundPath(config.id, "scorecard"))}
-        right={session.practiceMode ? <Badge tone="warning">Practice mode</Badge> : undefined}
+        onEnd={() => finishRound(true)}
+        right={server.practiceMode ? <Badge tone="warning">Practice mode</Badge> : undefined}
       />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
         <TopicTabs subjects={topics.map((t) => t.subject)} current={f.finished ? -1 : f.subjectIndex} done={done} />
@@ -114,7 +127,7 @@ export default function FundamentalsPage() {
           messages={f.chat}
           streaming={streaming}
           onSend={onAnswer}
-          mode={config.mode}
+          mode={server.mode}
           disabled={busy || f.finished}
           actions={
             !f.finished && (
@@ -125,10 +138,15 @@ export default function FundamentalsPage() {
           }
         />
         <p className="text-xs text-muted">
-          Phase 1 uses a fake judge: answers of {GOOD_ANSWER_MIN_WORDS}+ words count as good and go one level deeper.
+          Until the AI judge arrives (Phase 5), answers of {GOOD_ANSWER_MIN_WORDS}+ words count as good and go one level deeper.
         </p>
+        {error && (
+          <p role="alert" className="text-sm text-error">
+            {error}
+          </p>
+        )}
         {f.finished && (
-          <Button className="self-end" disabled={busy} onClick={() => router.push(pathAfter(config.id, config.rounds, "fundamentals"))}>
+          <Button className="self-end" disabled={busy || pending} onClick={() => finishRound()}>
             {next ? `Continue to Round ${n + 1}: ${ROUND_LABEL[next]}` : "See your scorecard"} <Icon name="arrowRight" />
           </Button>
         )}

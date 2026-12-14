@@ -1,0 +1,35 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: System design
+topics:
+- topic: Caching
+  levels:
+  - level: 1
+    question: What is a cache and why use one?
+    nudge: Think about latency and load.
+    key_points:
+    - Fast store for frequently read data
+    - Cuts latency
+    - Reduces load on the database
+  - level: 2
+    question: How does cache-aside work?
+    nudge: Who loads the data on a miss?
+    key_points:
+    - App checks cache first
+    - On miss, read DB and fill the cache
+    - Invalidate or update on writes
+  - level: 3
+    question: What are the trade-offs of write-through versus write-back?
+    nudge: Think about durability and latency.
+    key_points:
+    - 'Write-through: consistent, slower writes'
+    - 'Write-back: fast writes, risk of loss'
+    - Write-back needs flushing
+  - level: 4
+    question: A popular key expires and the database falls over. What happened and how do you prevent it?
+    nudge: Think about many requests missing at once.
+    key_points:
+    - Cache stampede / thundering herd
+    - Single-flight lock or request coalescing
+    - Jittered TTLs, early refresh

@@ -1,0 +1,35 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: OS
+topics:
+- topic: Processes and threads
+  levels:
+  - level: 1
+    question: What's the difference between a process and a thread?
+    nudge: Think about what they share.
+    key_points:
+    - Process has its own address space
+    - Threads share memory and open files within a process
+    - Each thread has its own stack and registers
+  - level: 2
+    question: Why is a context switch between threads cheaper than between processes?
+    nudge: Think about the address space and the TLB.
+    key_points:
+    - No address-space switch for threads of one process
+    - No TLB flush / page table change
+    - Less state to save
+  - level: 3
+    question: When would you use multiple processes instead of threads?
+    nudge: Think about isolation and crashes.
+    key_points:
+    - 'Isolation: one crash doesn''t kill the rest'
+    - Security boundaries
+    - Avoid a global interpreter lock
+  - level: 4
+    question: Two threads increment a shared counter a million times each. The result is less than two million. Why, and how do you fix it?
+    nudge: Think about read-modify-write.
+    key_points:
+    - count++ is read, add, write
+    - Interleaving loses updates (race condition)
+    - Mutex or atomic increment

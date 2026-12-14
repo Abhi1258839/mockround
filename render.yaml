@@ -1,0 +1,36 @@
+# Render Blueprint for the MockRound API (FastAPI). New > Blueprint in the Render dashboard,
+# pick this repo, then fill in the secrets it asks for. See docs/phases/phase-2.md.
+services:
+  - type: web
+    name: mockround-api
+    runtime: python
+    plan: free
+    region: singapore          # closest Render region to India
+    rootDir: api
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    startCommand: .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - api/**
+        - content/**
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DATABASE_URL          # Supabase > Connect > Session pooler, with ?sslmode=require
+        sync: false
+      - key: SUPABASE_URL          # https://<project-ref>.supabase.co
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY   # Supabase > Project settings > API keys > secret key
+        sync: false
+      - key: CORS_ORIGINS          # your Vercel URL, e.g. https://mockround.vercel.app
+        sync: false
+      - key: CORS_ORIGIN_REGEX     # optional: allow Vercel preview URLs
+        sync: false
+      - key: CUTOFF_STANDARD
+        value: "60"
+      - key: CUTOFF_TOP
+        value: "70"
+      - key: DAILY_INTERVIEW_LIMIT
+        value: "3"

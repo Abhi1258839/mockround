@@ -1,0 +1,35 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: DBMS
+topics:
+- topic: Indexing
+  levels:
+  - level: 1
+    question: What is an index?
+    nudge: Think about how a database avoids reading every row.
+    key_points:
+    - Separate structure that maps key values to rows
+    - Avoids a full table scan
+    - Usually a B+ tree
+  - level: 2
+    question: Why a B+ tree rather than a hash index?
+    nudge: Which one supports range queries?
+    key_points:
+    - B+ tree keeps keys sorted
+    - Supports range and prefix queries and ORDER BY
+    - Shallow tree, few disk reads
+  - level: 3
+    question: When would adding an index make a query slower?
+    nudge: Think about writes, and about low-selectivity columns.
+    key_points:
+    - Every insert/update/delete must update the index
+    - 'Low-selectivity column: random lookups cost more than a scan'
+    - Extra storage and cache pressure
+  - level: 4
+    question: 'You have an index on (city, age). Which of these can use it: WHERE age = 20, WHERE city = ''Pune'', WHERE city = ''Pune'' AND age > 20?'
+    nudge: Think about the leftmost-prefix rule.
+    key_points:
+    - Leftmost-prefix rule
+    - city alone and city + age range can use it
+    - age alone cannot use it efficiently

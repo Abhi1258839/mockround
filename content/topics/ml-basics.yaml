@@ -1,0 +1,34 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: ML basics
+topics:
+- topic: Overfitting
+  levels:
+  - level: 1
+    question: What is overfitting?
+    nudge: Compare training and test performance.
+    key_points:
+    - Model fits noise in training data
+    - Low training error, high test error
+  - level: 2
+    question: How does regularisation help?
+    nudge: Think about penalising complexity.
+    key_points:
+    - Adds a penalty on weights (L1/L2)
+    - Prefers simpler models
+    - Reduces variance
+  - level: 3
+    question: When would you pick a simpler model even if it scores lower?
+    nudge: Think about interpretability and drift.
+    key_points:
+    - Interpretability
+    - Robustness to distribution shift
+    - Latency and maintenance cost
+  - level: 4
+    question: Validation accuracy is great but production accuracy is poor. What do you check first?
+    nudge: Think about leakage and distribution shift.
+    key_points:
+    - Data leakage between train and validation
+    - Distribution shift between offline and live data
+    - Training/serving skew in features

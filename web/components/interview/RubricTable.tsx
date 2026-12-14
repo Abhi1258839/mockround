@@ -1,4 +1,4 @@
-import { EXPLANATION_MAX, hintPenalty } from "@/lib/interview/scoring";
+import { EXPLANATION_MAX, hintPenalty } from "@/lib/interview/display";
 import type { JudgeReview } from "@/lib/types";
 
 export function RubricTable({

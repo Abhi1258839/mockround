@@ -1,0 +1,34 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: C
+topics:
+- topic: Pointers
+  levels:
+  - level: 1
+    question: What is a pointer?
+    nudge: It holds an address.
+    key_points:
+    - Variable that stores a memory address
+    - Dereference with *
+  - level: 2
+    question: What's the difference between an array and a pointer?
+    nudge: Think about sizeof.
+    key_points:
+    - Array is a fixed block; name decays to a pointer
+    - sizeof gives the whole array versus pointer size
+    - Array name can't be reassigned
+  - level: 3
+    question: When would you use malloc instead of a stack array?
+    nudge: Think about lifetime and size.
+    key_points:
+    - Size known only at runtime or large
+    - Must outlive the function
+    - Must free it
+  - level: 4
+    question: A function returns a pointer to a local array. What happens?
+    nudge: Think about the stack frame.
+    key_points:
+    - Local lives in the stack frame
+    - 'Frame is gone after return: dangling pointer'
+    - Undefined behaviour; use malloc, static or caller buffer

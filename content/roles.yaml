@@ -1,0 +1,18 @@
+# Role -> subjects for Round 2, with weights (CLAUDE.md section 9). Weights per role add up to 100.
+# Phase 2 seed. Phase 5 reviews and extends this.
+roles:
+  - id: sde-intern
+    label: SDE intern
+    subjects: {DSA: 30, OOP: 20, DBMS: 20, OS: 20, CN: 10}
+  - id: sde-ft
+    label: SDE full-time
+    subjects: {DSA: 30, OOP: 20, DBMS: 20, OS: 20, CN: 10}
+  - id: backend
+    label: Backend
+    subjects: {DBMS: 30, OS: 25, CN: 20, System design: 25}
+  - id: data-ml
+    label: Data / ML
+    subjects: {Statistics: 35, ML basics: 40, DBMS: 25}
+  - id: core-ece
+    label: Core ECE
+    subjects: {Digital electronics: 45, C: 35, OS: 20}

@@ -1,4 +1,5 @@
-// Shared types for the frontend. In Phase 2 these will mirror the API's Pydantic models.
+// Shared types for the frontend. API types mirror the Pydantic models in api/app/schemas.py
+// (the API sends camelCase JSON).
 
 export type RoleId = "sde-intern" | "sde-ft" | "backend" | "data-ml" | "core-ece";
 export type Difficulty = "standard" | "top";
@@ -23,9 +24,10 @@ export interface ChatMessage {
 export interface ProblemExample {
   input: string;
   output: string;
-  explanation?: string;
+  explanation?: string | null;
 }
 
+/** What the browser may see of a problem variant (no reference solution, tricky inputs or hints). */
 export interface Problem {
   id: string;
   title: string;
@@ -34,11 +36,7 @@ export interface Problem {
   statement: string[];
   examples: ProblemExample[];
   constraints: string[];
-  starterCode: Record<Language, string>;
-  approachQuestion: string;
-  /** Scripted interviewer lines used while the student explains or codes. */
-  interviewerLines: string[];
-  hints: [string, string, string];
+  starterCode: Partial<Record<Language, string>>;
 }
 
 export interface RubricPart {
@@ -55,7 +53,7 @@ export interface Trace {
   note: string;
 }
 
-/** Shape matches the judge JSON in CLAUDE.md section 8.3 (explanation is added after follow-ups). */
+/** Judge output, CLAUDE.md section 8.3. `placeholder` is true until the real judge arrives (Phase 4). */
 export interface JudgeReview {
   traces: Trace[];
   correctness: RubricPart;
@@ -66,13 +64,47 @@ export interface JudgeReview {
   followups: string[];
   fullyCorrect: boolean;
   confidence: "high" | "medium" | "low";
+  placeholder?: boolean;
+}
+
+export interface CodingProblemView {
+  index: number;
+  problem: Problem;
+  hintsUsed: number;
+  hints: string[];
+  submitted: boolean;
+  code: string | null;
+  review: JudgeReview | null;
+  explanation: number | null;
+  score: number | null;
+  fullyCorrect: boolean | null;
+}
+
+export interface RoundOneResult {
+  scores: number[];
+  average: number;
+  cutoff: number;
+  anyFullyCorrect: boolean;
+  fullyCorrectIndex: number | null;
+  cleared: boolean;
+  reasons: string[];
+}
+
+export type CodingStage = "solve" | "review" | "result";
+
+export interface CodingView {
+  current: number;
+  stage: CodingStage;
+  startedAt: string | null;
+  problems: CodingProblemView[];
+  result: RoundOneResult | null;
 }
 
 // ---- Round 2: fundamentals ----
 
 export interface DepthLevel {
   question: string;
-  /** Scripted acknowledgement after a good answer at this level. */
+  /** Short acknowledgement after a good answer at this level. */
   goodReply: string;
   nudge: string;
 }
@@ -80,20 +112,25 @@ export interface DepthLevel {
 export interface FundamentalsTopic {
   subject: string;
   topic: string;
-  levels: [DepthLevel, DepthLevel, DepthLevel, DepthLevel];
+  levels: DepthLevel[];
+}
+
+export interface FundamentalsView {
+  startedAt: string | null;
+  topics: FundamentalsTopic[];
+  score: number | null;
+}
+
+export interface FundamentalsResult {
+  subject: string;
+  topic: string;
+  depthReached: number; // 0-4, levels answered well
+  skipped: boolean;
 }
 
 // ---- Round 3: resume ----
 
-export const LADDER_STEPS = [
-  "What",
-  "Your part",
-  "Why",
-  "Trade-offs",
-  "Scale",
-  "Failure",
-  "Check",
-] as const;
+export const LADDER_STEPS = ["What", "Your part", "Why", "Trade-offs", "Scale", "Failure", "Check"] as const;
 export type LadderStep = (typeof LADDER_STEPS)[number];
 
 export interface ResumeProject {
@@ -106,7 +143,7 @@ export interface ResumeProject {
 export interface ResumeClaim {
   projectId: string;
   /** One question per ladder step, in order. */
-  questions: [string, string, string, string, string, string, string];
+  questions: string[];
 }
 
 export interface ParsedResume {
@@ -115,6 +152,64 @@ export interface ParsedResume {
   projects: ResumeProject[];
   skills: string[];
   experience: { org: string; title: string; period: string }[];
+}
+
+export interface ResumeRoundView {
+  startedAt: string | null;
+  resume: ParsedResume;
+  isSample: boolean;
+  claims: ResumeClaim[];
+  score: number | null;
+}
+
+export interface ResumeInfo {
+  id: string;
+  fileName: string;
+  uploadedDaysAgo: number;
+  parsed: boolean;
+}
+
+// ---- Sessions ----
+
+export interface SessionView {
+  id: string;
+  role: RoleId;
+  roleLabel: string;
+  difficulty: Difficulty;
+  mode: Mode;
+  language: Language;
+  rounds: RoundKind[];
+  status: "active" | "completed" | "abandoned";
+  practiceMode: boolean;
+  startedAt: string;
+  cutoff: number;
+  currentRound: RoundKind | null;
+  coding: CodingView | null;
+  fundamentals: FundamentalsView | null;
+  resume: ResumeRoundView | null;
+}
+
+export interface NextRequest {
+  followupsAnswered?: number;
+  fundamentals?: FundamentalsResult[];
+  resumeAnswered?: number;
+  finishRound?: boolean;
+  endInterview?: boolean;
+}
+
+export interface ScorecardView {
+  sessionId: string;
+  status: "ready" | "pending";
+  date: string;
+  roleLabel: string;
+  difficulty: Difficulty;
+  overall: number | null;
+  verdict: string | null;
+  perRound: Partial<Record<RoundKind, { score: number; passed: boolean | null }>>;
+  strengths: string[];
+  fixes: { text: string; href: string }[];
+  moments: { time: string; text: string }[];
+  practiceMode: boolean;
 }
 
 // ---- Home, progress, practice, experiences ----
@@ -133,6 +228,47 @@ export interface WeakSpot {
   href: string;
 }
 
+export interface HomeView {
+  user: { name: string; initial: string };
+  placementSeasonInDays: number | null;
+  readiness: {
+    overall: number;
+    coding: number | null;
+    fundamentals: number | null;
+    resume: number | null;
+    trend: string | null;
+  } | null;
+  weakSpots: WeakSpot[];
+  recent: InterviewSummary[];
+  batch: { mostMissed: string | null; interviewsThisWeek: number };
+  defaultRole: RoleId;
+  defaultRoleLabel: string;
+}
+
+export interface FromTo {
+  label: string;
+  from: number;
+  to: number;
+}
+
+export interface ProgressView {
+  overallByInterview: number[];
+  byArea: FromTo[];
+  habits: FromTo[];
+  batchRank: string | null;
+}
+
+export interface PatternProgress {
+  label: string;
+  done: number;
+  total: number;
+}
+
+export interface SubjectProgress {
+  label: string;
+  percent: number;
+}
+
 export interface Experience {
   id: string;
   company: string;
@@ -141,4 +277,19 @@ export interface Experience {
   onCampus: boolean;
   rounds: string;
   topics: string[];
+  approved: boolean;
+}
+
+export interface NewExperience {
+  company: string;
+  role: string;
+  month: string; // YYYY-MM
+  onCampus: boolean;
+  rounds: string;
+  topics: string[];
+}
+
+export interface HintRequestResult {
+  hint: string;
+  hintsUsed: number;
 }

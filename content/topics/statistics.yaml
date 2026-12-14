@@ -1,0 +1,35 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: Statistics
+topics:
+- topic: Hypothesis testing
+  levels:
+  - level: 1
+    question: What is a p-value?
+    nudge: It's a probability under some assumption.
+    key_points:
+    - Probability of data at least this extreme
+    - Assuming the null hypothesis is true
+    - Not the probability the null is true
+  - level: 2
+    question: What's the difference between type I and type II errors?
+    nudge: Think false positive versus false negative.
+    key_points:
+    - 'Type I: reject a true null (false positive)'
+    - 'Type II: miss a real effect (false negative)'
+    - alpha and beta
+  - level: 3
+    question: Why is running 20 A/B tests and reporting the best one a problem?
+    nudge: Think about multiple comparisons.
+    key_points:
+    - Multiple comparisons inflate false positives
+    - At alpha 0.05 expect about one false hit in 20
+    - Bonferroni or FDR correction
+  - level: 4
+    question: Your test is significant but the effect is tiny. Should you ship?
+    nudge: Think about practical significance.
+    key_points:
+    - Statistical versus practical significance
+    - Large samples make tiny effects significant
+    - Weigh cost and confidence interval

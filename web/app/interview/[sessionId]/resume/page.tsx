@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
-import { useSession } from "@/components/interview/SessionProvider";
+import { useEffect, useRef, useState } from "react";
+import { useRoundGuard, useSession } from "@/components/interview/SessionProvider";
 import { RoundHeader } from "@/components/interview/RoundHeader";
 import { InterviewerPanel } from "@/components/interview/InterviewerPanel";
 import { ResumeView } from "@/components/interview/ResumeView";
@@ -12,47 +12,59 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { useCountdown, useScriptedReply } from "@/lib/interview/hooks";
-import { roundNumber, roundPath } from "@/lib/interview/flow";
-import { newId, type SessionState } from "@/lib/interview/session";
-import { MOCK_CLAIMS, MOCK_RESUME } from "@/lib/mock/resume";
-import { ROUND_MINUTES } from "@/lib/mock/dashboard";
+import { currentPath, roundNumber, roundPath, ROUND_MINUTES, toMillis } from "@/lib/interview/flow";
+import { newId, type LocalState } from "@/lib/interview/session";
+import { ApiError } from "@/lib/api";
 import { LADDER_STEPS } from "@/lib/types";
 
-type R = SessionState["resume"];
+type R = LocalState["resume"];
 
 const PROBE = "Can you be more specific? Give me a concrete example.";
 const VAGUE_MAX_WORDS = 5;
 
 export default function ResumePage() {
   const router = useRouter();
-  const { session, update } = useSession();
-  const { config, resume: r } = session;
-  const claim = MOCK_CLAIMS[Math.min(r.claimIndex, MOCK_CLAIMS.length - 1)];
+  const { server, local, update, advance } = useSession();
+  const onRound = useRoundGuard("resume");
+  const r = local.resume;
+  const round = server.resume;
+  const claims = round?.claims ?? [];
+  const claim = claims[Math.min(r.claimIndex, claims.length - 1)];
   const { streaming, say, busy } = useScriptedReply();
   const opened = useRef(false);
-  const msLeft = useCountdown(session.roundStartedAt.resume, ROUND_MINUTES.resume, r.finished);
-  const n = roundNumber(config.rounds, "resume");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const startedAt = toMillis(round?.startedAt);
+  const msLeft = useCountdown(startedAt, ROUND_MINUTES.resume, r.finished);
+  const n = roundNumber(server.rounds, "resume");
+
+  async function finishRound(end = false) {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const s = await advance({ resumeAnswered: r.answered, ...(end ? { endInterview: true } : {}) });
+      router.push(end ? roundPath(s.id, "scorecard") : currentPath(s.id, s.status, s.currentRound));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Something went wrong. Try again.");
+      setPending(false);
+    }
+  }
 
   const setR = (fn: (r: R) => R) => update((s) => ({ ...s, resume: fn(s.resume) }));
   const aiSays = (text: string) =>
     say(text, (t) => setR((cur) => ({ ...cur, chat: [...cur.chat, { id: newId(), speaker: "ai", text: t }] })));
 
   useEffect(() => {
-    if (!session.roundStartedAt.resume) {
-      update((s) => ({ ...s, roundStartedAt: { ...s.roundStartedAt, resume: Date.now() } }));
-    }
-  }, [session.roundStartedAt.resume, update]);
-
-  useEffect(() => {
-    if (r.chat.length === 0 && !opened.current) {
+    if (onRound && claims.length && r.chat.length === 0 && !opened.current) {
       opened.current = true;
-      aiSays(MOCK_CLAIMS[0].questions[0]);
+      aiSays(claims[0].questions[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r.chat.length]);
 
   useEffect(() => {
-    if (msLeft === 0 && !r.finished && session.roundStartedAt.resume) {
+    if (msLeft === 0 && !r.finished && startedAt) {
       setR((cur) => ({ ...cur, finished: true }));
       aiSays("That's time. Thank you, that's the end of the interview.");
     }
@@ -76,29 +88,31 @@ export default function ResumePage() {
       return;
     }
     const nextClaim = r.claimIndex + 1;
-    if (nextClaim < MOCK_CLAIMS.length) {
+    if (nextClaim < claims.length) {
       setR((cur) => ({ ...cur, claimIndex: nextClaim, step: 0 }));
-      aiSays(`Let's talk about something else. ${MOCK_CLAIMS[nextClaim].questions[0]}`);
+      aiSays(`Let's talk about something else. ${claims[nextClaim].questions[0]}`);
     } else {
       setR((cur) => ({ ...cur, finished: true }));
       aiSays("That's all I wanted to ask. Thank you, that's the end of the interview.");
     }
   }
 
+  if (!onRound || !round || !claim) return <div className="p-8 text-muted">Loading…</div>;
+
   return (
     <>
       <RoundHeader
         title={`Round ${n} · Resume`}
         msLeft={msLeft}
-        onEnd={() => router.push(roundPath(config.id, "scorecard"))}
-        right={session.practiceMode ? <Badge tone="warning">Practice mode</Badge> : undefined}
+        onEnd={() => finishRound(true)}
+        right={server.practiceMode ? <Badge tone="warning">Practice mode</Badge> : undefined}
       />
       <main className="mx-auto grid w-full max-w-6xl flex-1 gap-4 px-4 py-6 md:grid-cols-[2fr_3fr]">
         <Card className="order-2 md:order-1">
-          <ResumeView resume={MOCK_RESUME} activeProjectId={r.finished ? null : claim.projectId} />
-          {config.resumeFileName && config.resumeFileName !== MOCK_RESUME.fileName && (
+          <ResumeView resume={round.resume} activeProjectId={r.finished ? null : claim.projectId} />
+          {round.isSample && (
             <p className="mt-4 text-xs text-muted">
-              You uploaded {config.resumeFileName}. Parsing arrives in Phase 5, so this round uses a sample resume.
+              Reading your own resume arrives in Phase 5, so this round uses a sample resume.
             </p>
           )}
         </Card>
@@ -109,11 +123,16 @@ export default function ResumePage() {
             messages={r.chat}
             streaming={streaming}
             onSend={onAnswer}
-            mode={config.mode}
+            mode={server.mode}
             disabled={busy || r.finished}
           />
+          {error && (
+            <p role="alert" className="text-sm text-error">
+              {error}
+            </p>
+          )}
           {r.finished && (
-            <Button className="self-end" disabled={busy} onClick={() => router.push(roundPath(config.id, "scorecard"))}>
+            <Button className="self-end" disabled={busy || pending} onClick={() => finishRound()}>
               See your scorecard <Icon name="arrowRight" />
             </Button>
           )}
