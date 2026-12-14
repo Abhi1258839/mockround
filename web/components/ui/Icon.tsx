@@ -20,6 +20,7 @@ const PATHS = {
   send: "M4 12l16-8-6 16-2-7-8-1Z",
   skip: "M5 5l8 7-8 7zM16 5v14",
   flag: "M5 21V4h11l-2 4 2 4H5",
+  logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
 } as const;
 
 export type IconName = keyof typeof PATHS;

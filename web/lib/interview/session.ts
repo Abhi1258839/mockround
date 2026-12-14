@@ -1,49 +1,23 @@
-import type { ChatMessage, Difficulty, Language, Mode, RoleId, RoundKind } from "@/lib/types";
+import type { ChatMessage, FundamentalsResult, Language } from "@/lib/types";
 
-// Local interview state for Phase 1. In Phase 4 this lives in Redis on the server
-// and arrives over the WebSocket; the shape is kept close to that on purpose.
+// What the browser keeps for itself during an interview: the chat transcript and where the
+// scripted conversation is. Everything that's scored (problems, hints, submissions, round
+// results, the scorecard) lives on the server; see SessionView in lib/types.ts.
+// Saved to sessionStorage so a refresh keeps the conversation. Phase 4 moves the transcript
+// to the server (turns table) when the live interviewer arrives over the WebSocket.
 
-export interface SessionConfig {
-  id: string;
-  role: RoleId;
-  difficulty: Difficulty;
-  rounds: RoundKind[];
-  mode: Mode;
-  language: Language;
-  resumeFileName: string | null;
-}
-
-export interface CodingProblemState {
+export interface LocalProblem {
   code: string;
   language: Language;
-  hintsUsed: number;
   approachGiven: boolean;
-  submitted: boolean;
   chat: ChatMessage[];
   followupChat: ChatMessage[];
   followupIndex: number;
   followupsAnswered: number;
 }
 
-export type CodingStage = "solve" | "review" | "result";
-
-export interface FundamentalsResult {
-  subject: string;
-  topic: string;
-  depthReached: number; // 0-4, levels answered well
-  skipped: boolean;
-}
-
-export interface SessionState {
-  config: SessionConfig;
-  startedAt: number;
-  roundStartedAt: Partial<Record<RoundKind, number>>;
-  practiceMode: boolean;
-  coding: {
-    current: 0 | 1;
-    stage: CodingStage;
-    problems: [CodingProblemState, CodingProblemState];
-  };
+export interface LocalState {
+  coding: { problems: LocalProblem[] };
   fundamentals: {
     subjectIndex: number;
     level: number; // 0-3, current level index
@@ -65,50 +39,39 @@ export function newId(prefix = "m"): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function emptyProblem(language: Language): CodingProblemState {
-  return {
-    code: "",
-    language,
-    hintsUsed: 0,
-    approachGiven: false,
-    submitted: false,
-    chat: [],
-    followupChat: [],
-    followupIndex: 0,
-    followupsAnswered: 0,
-  };
+function emptyProblem(language: Language): LocalProblem {
+  return { code: "", language, approachGiven: false, chat: [], followupChat: [], followupIndex: 0, followupsAnswered: 0 };
 }
 
-export function createSession(config: Omit<SessionConfig, "id">, now = Date.now()): SessionState {
+export function createLocal(language: Language, problems = 2): LocalState {
   return {
-    config: { ...config, id: newId("mock") },
-    startedAt: now,
-    roundStartedAt: {},
-    practiceMode: false,
-    coding: {
-      current: 0,
-      stage: "solve",
-      problems: [emptyProblem(config.language), emptyProblem(config.language)],
-    },
+    coding: { problems: Array.from({ length: problems }, () => emptyProblem(language)) },
     fundamentals: { subjectIndex: 0, level: 0, nudged: false, chat: [], results: [], finished: false },
     resume: { claimIndex: 0, step: 0, answered: 0, chat: [], finished: false },
   };
 }
 
-const KEY = (id: string) => `mockround.session.${id}`;
+const KEY = (id: string) => `mockround.local.${id}`;
 
-export function saveSession(s: SessionState): void {
+export function saveLocal(id: string, s: LocalState): void {
   if (typeof window === "undefined") return;
-  window.sessionStorage.setItem(KEY(s.config.id), JSON.stringify(s));
+  window.sessionStorage.setItem(KEY(id), JSON.stringify(s));
 }
 
-export function loadSession(id: string): SessionState | null {
+export function loadLocal(id: string): LocalState | null {
   if (typeof window === "undefined") return null;
   const raw = window.sessionStorage.getItem(KEY(id));
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as SessionState;
+    return JSON.parse(raw) as LocalState;
   } catch {
     return null;
   }
+}
+
+/** Results so far in Round 2, including the topic in progress if the round ends mid-topic. */
+export function fundamentalsResultsSoFar(f: LocalState["fundamentals"], subjects: { subject: string; topic: string }[]): FundamentalsResult[] {
+  if (f.finished || f.subjectIndex >= subjects.length || f.chat.length === 0) return f.results;
+  const t = subjects[f.subjectIndex];
+  return [...f.results, { subject: t.subject, topic: t.topic, depthReached: f.level, skipped: false }];
 }

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { MOCK_USER } from "@/lib/mock/dashboard";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Icon } from "@/components/ui/Icon";
+import { supabaseBrowser } from "@/lib/supabase/client";
 
 const LINKS = [
   { href: "/home", label: "Home" },
@@ -10,6 +12,56 @@ const LINKS = [
   { href: "/progress", label: "Progress" },
   { href: "/experiences", label: "Experiences" },
 ];
+
+function useDisplayName(): string {
+  const [name, setName] = useState("");
+  useEffect(() => {
+    supabaseBrowser()
+      .auth.getSession()
+      .then(({ data }) => {
+        const meta = data.session?.user.user_metadata ?? {};
+        setName((meta.full_name as string) || (meta.name as string) || data.session?.user.email || "");
+      });
+  }, []);
+  return name;
+}
+
+function Avatar() {
+  const router = useRouter();
+  const name = useDisplayName();
+  const [open, setOpen] = useState(false);
+  async function signOut() {
+    await supabaseBrowser().auth.signOut();
+    router.replace("/login");
+  }
+  return (
+    <div className="relative ml-auto sm:ml-0">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label={name ? `Account: ${name}` : "Account"}
+        className="flex h-11 w-11 items-center justify-center rounded-full"
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white">
+          {(name[0] ?? "").toUpperCase()}
+        </span>
+      </button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-1 w-56 rounded-xl border border-line bg-card p-2 shadow-lg">
+          {name && <p className="truncate px-2 py-1 text-sm text-muted">{name}</p>}
+          <button
+            type="button"
+            onClick={signOut}
+            className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-accent-soft"
+          >
+            <Icon name="logout" size={16} /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function TopBar() {
   const pathname = usePathname();
@@ -36,12 +88,7 @@ export function TopBar() {
             );
           })}
         </nav>
-        <span
-          aria-label={`Signed in as ${MOCK_USER.name}`}
-          className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white sm:ml-0"
-        >
-          {MOCK_USER.initial}
-        </span>
+        <Avatar />
       </div>
     </header>
   );

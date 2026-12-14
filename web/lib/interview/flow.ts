@@ -2,6 +2,9 @@ import type { RoundKind } from "@/lib/types";
 
 // Round order and navigation. The rounds a student selected in Setup decide the path.
 
+/** Round lengths in minutes (CLAUDE.md section 1). */
+export const ROUND_MINUTES: Record<RoundKind, number> = { coding: 45, fundamentals: 15, resume: 10 };
+
 export const ROUND_ORDER: RoundKind[] = ["coding", "fundamentals", "resume"];
 
 export const ROUND_LABEL: Record<RoundKind, string> = {
@@ -44,4 +47,14 @@ export function formatClock(ms: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+/** Where to go for a session's current state. */
+export function currentPath(sessionId: string, status: string, current: RoundKind | null): string {
+  return status !== "active" || !current ? roundPath(sessionId, "scorecard") : roundPath(sessionId, current);
+}
+
+/** Server timestamps are ISO strings; timers work in epoch milliseconds. */
+export function toMillis(iso: string | null | undefined): number | undefined {
+  return iso ? Date.parse(iso) : undefined;
 }

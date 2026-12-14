@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime
 from uuid import UUID
+
+import httpx
 
 from app.db.pool import Database
 from app.schemas import ResumeInfo
@@ -10,6 +13,7 @@ from app.services.session_manager import SessionError
 from app.services.storage import Storage
 
 BUCKET = "resumes"
+log = logging.getLogger(__name__)
 
 
 async def upload_resume(
@@ -20,7 +24,11 @@ async def upload_resume(
     if not data.startswith(b"%PDF"):
         raise SessionError(400, "That file isn't a PDF.")
     path = f"{user_id}/{uuid.uuid4()}.pdf"
-    await storage.upload(BUCKET, path, data, "application/pdf")
+    try:
+        await storage.upload(BUCKET, path, data, "application/pdf")
+    except (httpx.HTTPError, RuntimeError) as e:
+        log.exception("resume upload failed")
+        raise SessionError(502, "Couldn't store your resume right now. Try again in a minute.") from e
     safe_name = (file_name or "resume.pdf").replace("/", "_")[-120:]
     async with db.service() as conn:
         await conn.execute(

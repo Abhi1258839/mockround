@@ -1,46 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { createSession } from "./session";
-import { codingRoundResult } from "./coding";
-import { isGoodAnswer } from "./fundamentals";
+import { createLocal, fundamentalsResultsSoFar } from "./session";
+import { explanationEstimate, hintPenalty, isGoodAnswer } from "./display";
 
-describe("session", () => {
-  const s = createSession({
-    role: "sde-intern",
-    difficulty: "standard",
-    rounds: ["coding", "fundamentals", "resume"],
-    mode: "text",
-    language: "cpp",
-    resumeFileName: null,
+describe("local interview state", () => {
+  it("starts empty with one slot per problem", () => {
+    const s = createLocal("python", 2);
+    expect(s.coding.problems).toHaveLength(2);
+    expect(s.coding.problems[0].language).toBe("python");
+    expect(s.fundamentals.results).toEqual([]);
   });
-
-  it("starts on problem 1 in the solve stage with no hints used", () => {
-    expect(s.coding.current).toBe(0);
-    expect(s.coding.stage).toBe("solve");
-    expect(s.coding.problems.map((p) => p.hintsUsed)).toEqual([0, 0]);
-    expect(s.config.id).toMatch(/^mock_/);
-  });
-
-  it("an untouched coding round scores 0 and is not cleared", () => {
-    const r = codingRoundResult(s, 60);
-    expect(r.scores).toEqual([0, 0]);
-    expect(r.cleared).toBe(false);
-  });
-
-  it("clears with a full run: approach + all follow-ups on both problems, no hints", () => {
-    const done = {
-      ...s,
-      coding: {
-        ...s.coding,
-        problems: s.coding.problems.map((p) => ({ ...p, submitted: true, approachGiven: true, followupsAnswered: 4 })) as typeof s.coding.problems,
-      },
+  it("includes the topic in progress when a round ends mid-topic", () => {
+    const s = createLocal("cpp");
+    const topics = [
+      { subject: "DSA", topic: "Hashing" },
+      { subject: "OS", topic: "Threads" },
+    ];
+    const f = {
+      ...s.fundamentals,
+      subjectIndex: 1,
+      level: 2,
+      chat: [{ id: "1", speaker: "ai" as const, text: "q" }],
+      results: [{ subject: "DSA", topic: "Hashing", depthReached: 4, skipped: false }],
     };
-    const r = codingRoundResult(done, 60);
-    expect(r.scores).toEqual([95, 79]);
-    expect(r.cleared).toBe(true);
+    expect(fundamentalsResultsSoFar(f, topics).map((r) => r.depthReached)).toEqual([4, 2]);
+    expect(fundamentalsResultsSoFar({ ...f, finished: true }, topics)).toHaveLength(1);
   });
+});
 
-  it("fake fundamentals judge treats 8+ words as a good answer", () => {
-    expect(isGoodAnswer("a b c")).toBe(false);
-    expect(isGoodAnswer("an index is a structure that speeds up lookups")).toBe(true);
+describe("display helpers mirror the server rules", () => {
+  it("hint penalty and explanation estimate", () => {
+    expect(hintPenalty(5)).toBe(15);
+    expect(explanationEstimate(true, 2)).toBe(15);
+    expect(explanationEstimate(true, 9)).toBe(25);
+  });
+  it("counts 8+ word answers as good", () => {
+    expect(isGoodAnswer("too short")).toBe(false);
+    expect(isGoodAnswer("a b c d e f g h")).toBe(true);
   });
 });

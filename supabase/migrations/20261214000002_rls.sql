@@ -124,3 +124,18 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.batch_rank(text, numeric) from public, anon;
 grant execute on function public.batch_rank(text, numeric) to authenticated, service_role;
+
+-- The trigger function is not something the browser should call directly.
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+
+-- The API reads a user's own data as the `authenticated` role (so RLS applies to it too),
+-- which needs the connecting role to be a member of `authenticated`. Supabase usually sets
+-- this up already; this makes sure, and does nothing if it can't.
+do $$
+begin
+  if not pg_has_role(current_user, 'authenticated', 'member') then
+    execute format('grant authenticated to %I', current_user);
+  end if;
+exception when others then
+  raise notice 'Could not grant authenticated to %: %', current_user, sqlerrm;
+end $$;
