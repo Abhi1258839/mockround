@@ -1,0 +1,35 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: CN
+topics:
+- topic: TCP vs UDP
+  levels:
+  - level: 1
+    question: What is the difference between TCP and UDP?
+    nudge: Think about reliability and ordering.
+    key_points:
+    - 'TCP: connection, reliable, ordered'
+    - 'UDP: connectionless, no delivery guarantee'
+    - UDP has less overhead
+  - level: 2
+    question: How does TCP's three-way handshake work, and why three steps?
+    nudge: Both sides need to agree on sequence numbers.
+    key_points:
+    - SYN, SYN-ACK, ACK
+    - Both sides choose and confirm initial sequence numbers
+    - Two steps can't confirm the server's sequence number
+  - level: 3
+    question: Why do video calls often use UDP?
+    nudge: 'What matters more for live video: late data or lost data?'
+    key_points:
+    - Late data is useless for live media
+    - TCP retransmission causes head-of-line blocking
+    - App handles loss itself
+  - level: 4
+    question: A server has thousands of connections stuck in TIME_WAIT. Why, and is it a problem?
+    nudge: Think about which side closes first.
+    key_points:
+    - The side that closes first enters TIME_WAIT for 2×MSL
+    - Server closing many short connections
+    - Can exhaust ports; use keep-alive or let the client close

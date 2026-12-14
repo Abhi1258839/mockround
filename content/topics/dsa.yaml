@@ -1,0 +1,35 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: DSA
+topics:
+- topic: Hashing
+  levels:
+  - level: 1
+    question: What is a hash table?
+    nudge: Think about how a key turns into a position in an array.
+    key_points:
+    - Array of buckets
+    - Hash function maps key to index
+    - Average O(1) insert and lookup
+  - level: 2
+    question: How are collisions handled?
+    nudge: What happens when two keys land in the same slot?
+    key_points:
+    - Chaining with lists per bucket
+    - 'Open addressing: linear or quadratic probing'
+    - Resize when the load factor gets high
+  - level: 3
+    question: When would you pick a balanced BST over a hash map?
+    nudge: Think about ordering and worst-case guarantees.
+    key_points:
+    - Need sorted order or range queries
+    - O(log n) worst case versus O(n) worst case for hashing
+    - No good hash function for the key
+  - level: 4
+    question: An attacker can choose your keys. What can go wrong, and how do you defend against it?
+    nudge: Think about every key landing in one bucket.
+    key_points:
+    - Crafted collisions make operations O(n)
+    - Denial of service
+    - Randomised or keyed hash (SipHash), tree buckets

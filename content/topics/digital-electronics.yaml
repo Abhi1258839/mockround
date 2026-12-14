@@ -1,0 +1,33 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: Digital electronics
+topics:
+- topic: Flip-flops
+  levels:
+  - level: 1
+    question: What is a flip-flop?
+    nudge: Think about storing one bit.
+    key_points:
+    - Stores one bit
+    - Changes state on a clock edge
+  - level: 2
+    question: How does a D flip-flop differ from a latch?
+    nudge: Edge versus level triggered.
+    key_points:
+    - Latch is level-sensitive (transparent while enabled)
+    - Flip-flop samples only on the clock edge
+  - level: 3
+    question: What are setup and hold times?
+    nudge: Think about when the input must be stable.
+    key_points:
+    - 'Setup: input stable before the edge'
+    - 'Hold: input stable after the edge'
+    - Violations cause metastability
+  - level: 4
+    question: A signal crosses between two clock domains. What can go wrong and how do you fix it?
+    nudge: Think about metastability.
+    key_points:
+    - Metastability
+    - Two-flip-flop synchroniser for single bits
+    - Async FIFO or handshake for buses

@@ -1,0 +1,34 @@
+# Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
+# key_points are server-only: the judge uses them, the browser never sees them.
+# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+subject: OOP
+topics:
+- topic: Polymorphism
+  levels:
+  - level: 1
+    question: What is polymorphism?
+    nudge: Think about one interface with many implementations.
+    key_points:
+    - Same call, different behaviour by type
+    - Compile-time (overloading) and runtime (overriding)
+  - level: 2
+    question: How does runtime dispatch work under the hood in C++ or Java?
+    nudge: Where does the program look up which method to call?
+    key_points:
+    - Virtual table per class
+    - Object holds a pointer to its vtable
+    - Call goes through the table at runtime
+  - level: 3
+    question: When is composition better than inheritance?
+    nudge: Think about changing behaviour without changing the class tree.
+    key_points:
+    - Has-a rather than is-a
+    - Swap behaviour at runtime
+    - Avoids fragile base class and deep hierarchies
+  - level: 4
+    question: A base class constructor calls a virtual method. What happens in C++ versus Java?
+    nudge: Think about which part of the object exists yet.
+    key_points:
+    - 'C++ calls the base version: derived part not built yet'
+    - Java calls the derived override on a half-initialised object
+    - Avoid virtual calls in constructors
