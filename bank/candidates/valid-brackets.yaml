@@ -1,0 +1,314 @@
+- key: valid-brackets--first-error
+  base_slug: valid-brackets
+  source: session
+  twist_type: output
+  twist_summary: Return the position where the string first goes wrong instead of true or false.
+  title: Where do the brackets break?
+  difficulty: easy
+  statement: |
+    A code editor highlights the first bracket error. s contains only ( ) [ ] { }. Read s from left to right:
+    - if a closing bracket has no matching opening bracket waiting (none open, or the most recent open one is of
+      a different kind), return its index;
+    - if you reach the end with brackets still open, return len(s);
+    - if s is balanced, return -1.
+  constraints:
+    - "0 ≤ len(s) ≤ 10^5"
+    - "s has only the characters ()[]{}"
+  signature: {name: first_error, params: [{name: s, type: string}], returns: int}
+  examples:
+    - args: {s: "([)]"}
+      output: 2
+      explanation: "At index 2, ) closes but the most recent open bracket is [."
+    - args: {s: "{[]"}
+      output: 3
+      explanation: The { is never closed, so the error is at the end.
+    - args: {s: "()[]{}"}
+      output: -1
+  approach: |
+    Use a stack of opening brackets. For a closing bracket at index i, if the stack is empty or its top doesn't
+    match, return i; otherwise pop. After the scan, return len(s) if the stack isn't empty, else -1.
+  reference_solution: |
+    def first_error(s):
+        pairs = {")": "(", "]": "[", "}": "{"}
+        stack = []
+        for i, ch in enumerate(s):
+            if ch in pairs:
+                if not stack or stack[-1] != pairs[ch]:
+                    return i
+                stack.pop()
+            else:
+                stack.append(ch)
+        return len(s) if stack else -1
+  brute_force: |
+    def first_error(s):
+        # Simulate with plain string rewriting on each prefix: a prefix is "still fine" if repeatedly removing
+        # adjacent matching pairs leaves only opening brackets.
+        def reduce(t):
+            changed = True
+            while changed:
+                changed = False
+                for p in ("()", "[]", "{}"):
+                    if p in t:
+                        t = t.replace(p, "")
+                        changed = True
+            return t
+        for i in range(1, len(s) + 1):
+            r = reduce(s[:i])
+            if any(c in ")]}" for c in r):
+                return i - 1
+        return len(s) if reduce(s) else -1
+  input_generator: |
+    def gen(rng, size):
+        def balanced(n):
+            out, stack = [], []
+            for _ in range(n):
+                if stack and rng.random() < 0.5:
+                    out.append({"(": ")", "[": "]", "{": "}"}[stack.pop()])
+                else:
+                    c = rng.choice("([{")
+                    stack.append(c)
+                    out.append(c)
+            while stack:
+                out.append({"(": ")", "[": "]", "{": "}"}[stack.pop()])
+            return out
+        if size == "max":
+            chars = balanced(50000)[:10**5]
+            if rng.random() < 0.5:
+                chars[rng.randrange(len(chars))] = rng.choice("()[]{}")
+            return {"s": "".join(chars)}
+        n = rng.randint(0, 4 if size == "small" else 14)
+        chars = balanced(n)
+        if chars and rng.random() < 0.7:
+            for _ in range(rng.randint(1, 2)):
+                chars[rng.randrange(len(chars))] = rng.choice("()[]{}")
+        if rng.random() < 0.2:
+            chars = [rng.choice("()[]{}") for _ in range(rng.randint(0, 8))]
+        return {"s": "".join(chars)}
+  input_validator: |
+    def valid(s):
+        return len(s) <= 10**5 and all(c in "()[]{}" for c in s)
+  tricky_inputs:
+    - {args: {s: ""}, why_tricky: "Empty string is balanced: -1"}
+    - {args: {s: ")"}, why_tricky: "Closing with nothing open: error at 0"}
+    - {args: {s: "(((("}, why_tricky: "Never closed: error at the end, index 4"}
+    - {args: {s: "(]"}, why_tricky: "Wrong kind: error at 1"}
+    - {args: {s: "()())"}, why_tricky: "Balanced prefix then an extra closer at 4"}
+    - {args: {s: "{[()]}}"}, why_tricky: "Deep nesting then one extra closer"}
+  optimal_time: O(n)
+  optimal_space: O(n)
+  hints:
+    - The base problem's stack already tells you the moment something is wrong.
+    - A closing bracket is an error exactly when the stack is empty or its top is a different kind.
+    - "Return that index; after the loop, a non-empty stack means the error is at len(s)."
+  followups:
+    - question: "Why return len(s) for unclosed brackets rather than the index of the unclosed bracket?"
+      key_points: ["The problem is only certain at the end of input", "More text could still close it", "An editor could also report the oldest unclosed bracket"]
+    - question: "How would you report the index of the oldest unclosed opening bracket instead?"
+      key_points: ["Push indices instead of characters", "The bottom of the stack is the oldest unclosed one"]
+    - question: "Can you do it with O(1) space if there is only one kind of bracket?"
+      key_points: ["Keep a counter", "Error when it goes below zero", "Error at the end if it is positive"]
+    - question: "What is the worst case for the stack size?"
+      key_points: ["All opening brackets", "n entries"]
+
+- key: valid-brackets--wildcards
+  base_slug: valid-brackets
+  source: session
+  twist_type: condition
+  twist_summary: Only round brackets, plus * which can stand for (, ) or nothing.
+  title: Brackets with jokers
+  difficulty: medium
+  statement: |
+    s contains only '(', ')' and '*'. Each '*' is a joker that you may replace with '(' or ')' or remove.
+    Return true if there is some way to replace the jokers so that the result is a balanced bracket string
+    (the empty string counts as balanced).
+  constraints:
+    - "0 ≤ len(s) ≤ 10^5"
+    - "s has only the characters ( ) *"
+  signature: {name: can_balance, params: [{name: s, type: string}], returns: bool}
+  examples:
+    - args: {s: "(*))"}
+      output: true
+      explanation: "Use * as (: (()) is balanced."
+    - args: {s: ")*("}
+      output: false
+  approach: |
+    Track the range [lo, hi] of possible open-bracket counts after each character.
+    '(' : lo += 1, hi += 1.  ')' : lo -= 1, hi -= 1.  '*' : lo -= 1, hi += 1.
+    If hi < 0 at any point, return false (too many closers whatever the jokers do). Clamp lo at 0.
+    At the end the string can be balanced iff lo == 0.
+  reference_solution: |
+    def can_balance(s):
+        lo = hi = 0
+        for ch in s:
+            if ch == "(":
+                lo += 1
+                hi += 1
+            elif ch == ")":
+                lo -= 1
+                hi -= 1
+            else:
+                lo -= 1
+                hi += 1
+            if hi < 0:
+                return False
+            lo = max(lo, 0)
+        return lo == 0
+  brute_force: |
+    from itertools import product
+
+    def can_balance(s):
+        stars = [i for i, c in enumerate(s) if c == "*"]
+        for choice in product(("(", ")", ""), repeat=len(stars)):
+            t = list(s)
+            for i, c in zip(stars, choice):
+                t[i] = c
+            depth = 0
+            ok = True
+            for c in "".join(t):
+                depth += 1 if c == "(" else -1
+                if depth < 0:
+                    ok = False
+                    break
+            if ok and depth == 0:
+                return True
+        return False
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            return {"s": "".join(rng.choice("((**))") for _ in range(10**5))}
+        n = rng.randint(0, 7 if size == "small" else 11)
+        stars = 0
+        out = []
+        for _ in range(n):
+            c = rng.choice("()*")
+            if c == "*":
+                stars += 1
+                if stars > 7:
+                    c = rng.choice("()")
+            out.append(c)
+        return {"s": "".join(out)}
+  input_validator: |
+    def valid(s):
+        return len(s) <= 10**5 and all(c in "()*" for c in s)
+  tricky_inputs:
+    - {args: {s: ""}, why_tricky: Empty string is balanced}
+    - {args: {s: "*"}, why_tricky: A lone joker can be removed}
+    - {args: {s: ")"}, why_tricky: A closer with nothing before it}
+    - {args: {s: "*("}, why_tricky: "A joker before ( can't close it"}
+    - {args: {s: "(*)*)"}, why_tricky: "Jokers needed in different roles"}
+    - {args: {s: "((*"}, why_tricky: "One joker can't close two opens"}
+  optimal_time: O(n)
+  optimal_space: O(1)
+  hints:
+    - Instead of trying every choice, what range of open-bracket counts is possible after each character?
+    - "A * widens the range by one in both directions."
+    - "Track lo and hi; fail if hi < 0; clamp lo at 0; succeed if lo == 0 at the end."
+  followups:
+    - question: "Why can you clamp lo at 0?"
+      key_points: ["A negative open count is never valid", "Choosing the joker as empty or ( instead keeps it at 0", "Every value between lo and hi stays reachable"]
+    - question: "Why does hi < 0 mean you can fail immediately?"
+      key_points: ["Even making every joker ( leaves too many closers", "No later character can fix an earlier negative count"]
+    - question: "What is a simpler O(n^2) or O(n^3) approach?"
+      key_points: ["DP over position and open count", "Or interval DP", "Correct but slower"]
+    - question: "How would you handle three kinds of brackets with jokers?"
+      key_points: ["The counting trick no longer works", "Need DP over the stack contents or interval DP", "Much harder"]
+
+- key: valid-brackets--max-depth
+  base_slug: valid-brackets
+  source: session
+  twist_type: constraint
+  twist_summary: Balanced is not enough; nesting may never go deeper than d.
+  title: Balanced and not too deep
+  difficulty: easy
+  statement: |
+    A config format allows nested brackets but the parser has a small stack. s contains only ( ) [ ] { }.
+    Return true if s is balanced (every opener closed by the same kind in the right order) AND at no point are
+    more than d brackets open at once.
+  constraints:
+    - "0 ≤ len(s) ≤ 10^5"
+    - "1 ≤ d ≤ 10^5"
+    - "s has only the characters ()[]{}"
+  signature: {name: balanced_within_depth, params: [{name: s, type: string}, {name: d, type: int}], returns: bool}
+  examples:
+    - args: {s: "([]{})", d: 2}
+      output: true
+    - args: {s: "([{}])", d: 2}
+      output: false
+      explanation: Three brackets are open at once inside the braces.
+  approach: |
+    The usual stack check, plus: after each push, if the stack size is greater than d, return false.
+  reference_solution: |
+    def balanced_within_depth(s, d):
+        pairs = {")": "(", "]": "[", "}": "{"}
+        stack = []
+        for ch in s:
+            if ch in pairs:
+                if not stack or stack[-1] != pairs[ch]:
+                    return False
+                stack.pop()
+            else:
+                stack.append(ch)
+                if len(stack) > d:
+                    return False
+        return not stack
+  brute_force: |
+    def balanced_within_depth(s, d):
+        t = s
+        while True:
+            u = t.replace("()", "").replace("[]", "").replace("{}", "")
+            if u == t:
+                break
+            t = u
+        if t:
+            return False
+        depth = best = 0
+        for ch in s:
+            depth += 1 if ch in "([{" else -1
+            best = max(best, depth)
+        return best <= d
+  input_generator: |
+    def gen(rng, size):
+        def balanced(n):
+            out, stack = [], []
+            for _ in range(n):
+                if stack and rng.random() < 0.45:
+                    out.append({"(": ")", "[": "]", "{": "}"}[stack.pop()])
+                else:
+                    c = rng.choice("([{")
+                    stack.append(c)
+                    out.append(c)
+            while stack:
+                out.append({"(": ")", "[": "]", "{": "}"}[stack.pop()])
+            return out
+        if size == "max":
+            chars = balanced(50000)[:10**5]
+            return {"s": "".join(chars), "d": rng.randint(1, 10**5)}
+        chars = balanced(rng.randint(0, 4 if size == "small" else 14))
+        if chars and rng.random() < 0.3:
+            chars[rng.randrange(len(chars))] = rng.choice("()[]{}")
+        return {"s": "".join(chars), "d": rng.randint(1, 5)}
+  input_validator: |
+    def valid(s, d):
+        return len(s) <= 10**5 and 1 <= d <= 10**5 and all(c in "()[]{}" for c in s)
+  tricky_inputs:
+    - {args: {s: "", d: 1}, why_tricky: Empty string is balanced}
+    - {args: {s: "()()()", d: 1}, why_tricky: "Many brackets but depth only 1"}
+    - {args: {s: "(())", d: 1}, why_tricky: "Balanced but depth 2"}
+    - {args: {s: "(((", d: 5}, why_tricky: "Within depth but never closed"}
+    - {args: {s: "[(])", d: 3}, why_tricky: "Depth fine but wrong order"}
+    - {args: {s: "{[()]}", d: 3}, why_tricky: "Depth exactly d is allowed"}
+  optimal_time: O(n)
+  optimal_space: O(min(n, d))
+  hints:
+    - What does the stack size mean at each moment?
+    - The number of open brackets right now is exactly the stack size.
+    - "Do the usual stack check and fail as soon as the size goes above d."
+  followups:
+    - question: "Why is the extra space O(min(n, d)) and not O(n)?"
+      key_points: ["You fail as soon as the stack exceeds d", "So it never holds more than d + 1 items"]
+    - question: "How would you return the maximum depth instead?"
+      key_points: ["Track the largest stack size", "Return -1 or similar if unbalanced"]
+    - question: "For one kind of bracket, how do you do it in O(1) space?"
+      key_points: ["A counter instead of a stack", "Fail if it exceeds d or goes negative"]
+    - question: "Is checking the depth only at the end correct?"
+      key_points: ["No, the depth changes during the scan", "You need the maximum over all prefixes"]

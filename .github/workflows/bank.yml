@@ -1,0 +1,62 @@
+name: Problem bank
+
+on:
+  pull_request:
+    paths: ["bank/**", "supabase/migrations/**"]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Base problem slugs to generate (space separated). Empty = base problems with no candidates yet."
+        required: false
+        default: ""
+      per_base:
+        description: "Variants per base problem (1-4)"
+        required: false
+        default: "3"
+      max_cost:
+        description: "Stop starting new variants after this many USD"
+        required: false
+        default: "25"
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: bank } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run ruff check . && uv run mypy .
+      - run: uv run pytest -q
+      - run: uv run python verify.py --jobs 4
+      - run: uv run python load.py
+      - uses: actions/upload-artifact@v4
+        with: { name: bank-sql, path: "bank/out/bank.sql" }
+
+  generate:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: bank } }
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      BANK_MAX_COST_USD: ${{ inputs.max_cost }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - name: Generate candidates
+        run: |
+          if [ -n "${{ inputs.only }}" ]; then
+            uv run python generate_variants.py --only ${{ inputs.only }} --per-base ${{ inputs.per_base }}
+          else
+            uv run python generate_variants.py --skip-existing --per-base ${{ inputs.per_base }}
+          fi
+      - run: uv run python verify.py --jobs 4
+      - run: uv run python load.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-bank
+          path: |
+            bank/candidates/
+            bank/out/

@@ -1,0 +1,312 @@
+- key: grid-shortest-path--break-one-wall
+  base_slug: grid-shortest-path
+  source: session
+  twist_type: condition
+  twist_summary: You may knock down at most one wall on the way.
+  title: Shortest path with one hammer blow
+  difficulty: medium
+  statement: |
+    grid is a rectangle of 0s (open) and 1s (wall). You start at the top-left cell and want to reach the
+    bottom-right cell, moving up, down, left or right one cell per step. You may knock down at most one wall along
+    the way and walk through it. Return the fewest steps, or -1 if it's impossible. The corner cells are always open.
+  constraints:
+    - "1 ≤ rows, cols ≤ 200"
+    - "grid[r][c] is 0 or 1; grid[0][0] == grid[rows-1][cols-1] == 0"
+  signature: {name: shortest_with_break, params: [{name: grid, type: "int[][]"}], returns: int}
+  examples:
+    - args: {grid: [[0, 1, 0], [1, 1, 0], [0, 1, 0]]}
+      output: 4
+    - args: {grid: [[0, 1, 1], [1, 1, 1], [1, 1, 0]]}
+      output: -1
+  approach: |
+    BFS over states (row, col, used) where used says whether the wall has been knocked down. Moving into a wall is
+    allowed only when used is 0 and sets it to 1. The first time BFS reaches the target in either state is the
+    answer. O(rows * cols * 2).
+  reference_solution: |
+    from collections import deque
+
+    def shortest_with_break(grid):
+        rows, cols = len(grid), len(grid[0])
+        dist = [[[-1, -1] for _ in range(cols)] for _ in range(rows)]
+        dist[0][0][0] = 0
+        queue = deque([(0, 0, 0)])
+        while queue:
+            r, c, used = queue.popleft()
+            d = dist[r][c][used]
+            if r == rows - 1 and c == cols - 1:
+                return d
+            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 <= nr < rows and 0 <= nc < cols:
+                    nu = used + grid[nr][nc]
+                    if nu <= 1 and dist[nr][nc][nu] == -1:
+                        dist[nr][nc][nu] = d + 1
+                        queue.append((nr, nc, nu))
+        return -1
+  brute_force: |
+    def shortest_with_break(grid):
+        rows, cols = len(grid), len(grid[0])
+        def bfs(g):
+            dist = {(0, 0): 0}
+            frontier = [(0, 0)]
+            while frontier:
+                nxt = []
+                for r, c in frontier:
+                    for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                        if 0 <= nr < rows and 0 <= nc < cols and g[nr][nc] == 0 and (nr, nc) not in dist:
+                            dist[(nr, nc)] = dist[(r, c)] + 1
+                            nxt.append((nr, nc))
+                frontier = nxt
+            return dist.get((rows - 1, cols - 1), -1)
+        best = bfs(grid)
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == 1:
+                    g = [row[:] for row in grid]
+                    g[r][c] = 0
+                    d = bfs(g)
+                    if d != -1 and (best == -1 or d < best):
+                        best = d
+        return best
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            g = [[1 if rng.random() < 0.3 else 0 for _ in range(200)] for _ in range(200)]
+        else:
+            top = 4 if size == "small" else 7
+            r, c = rng.randint(1, top), rng.randint(1, top)
+            g = [[1 if rng.random() < 0.4 else 0 for _ in range(c)] for _ in range(r)]
+        g[0][0] = 0
+        g[-1][-1] = 0
+        return {"grid": g}
+  input_validator: |
+    def valid(grid):
+        return (1 <= len(grid) <= 200 and 1 <= len(grid[0]) <= 200 and all(len(r) == len(grid[0]) for r in grid)
+                and all(v in (0, 1) for r in grid for v in r) and grid[0][0] == 0 and grid[-1][-1] == 0)
+  tricky_inputs:
+    - {args: {grid: [[0]]}, why_tricky: "Start is the target: 0 steps"}
+    - {args: {grid: [[0, 1, 0]]}, why_tricky: "One wall in a corridor: break it"}
+    - {args: {grid: [[0, 1, 1, 0]]}, why_tricky: "Two walls in a row: impossible"}
+    - {args: {grid: [[0, 0, 0], [1, 1, 0], [0, 0, 0]]}, why_tricky: "Reachable without breaking anything"}
+    - {args: {grid: [[0, 1, 0, 0], [0, 1, 0, 1], [0, 0, 0, 1], [1, 1, 1, 0]]}, why_tricky: "Breaking a wall early vs late gives different lengths"}
+    - {args: {grid: [[0, 0], [0, 0]]}, why_tricky: No walls}
+  optimal_time: O(rows * cols)
+  optimal_space: O(rows * cols)
+  hints:
+    - Is the position alone enough to describe where you are in the search?
+    - "Two people at the same cell differ if one has already used the hammer."
+    - "BFS over (row, col, used) with a separate visited flag for each value of used."
+  followups:
+    - question: "Why can't you keep one visited flag per cell?"
+      key_points: ["Reaching a cell having used the hammer is worse than reaching it without", "A later arrival without using it may still be needed"]
+    - question: "How would this generalise to k wall breaks?"
+      key_points: ["State (row, col, breaks used)", "O(rows * cols * k)"]
+    - question: "Why is BFS correct here?"
+      key_points: ["Every move costs 1 step", "BFS visits states in order of distance"]
+    - question: "What if breaking a wall cost 5 extra steps?"
+      key_points: ["Edges have different weights", "Use Dijkstra or 0-1 BFS style deques"]
+
+- key: grid-shortest-path--nearest-exit
+  base_slug: grid-shortest-path
+  source: session
+  twist_type: structure
+  twist_summary: Many starting points at once; return the distance from every open cell to its nearest source.
+  title: Distance to the nearest charger
+  difficulty: medium
+  statement: |
+    A warehouse floor is a grid: 0 = open cell, 1 = wall, 2 = charging station. A robot moves up, down, left or
+    right. For every cell, return the fewest steps to the nearest charging station (0 for a station itself).
+    Use -1 for walls and for open cells that can't reach any station.
+  constraints:
+    - "1 ≤ rows, cols ≤ 200"
+    - "grid[r][c] is 0, 1 or 2"
+  signature: {name: charger_distances, params: [{name: grid, type: "int[][]"}], returns: "int[][]"}
+  examples:
+    - args: {grid: [[2, 0, 0], [1, 1, 0], [0, 0, 2]]}
+      output: [[0, 1, 2], [-1, -1, 1], [2, 1, 0]]
+    - args: {grid: [[0, 1, 2]]}
+      output: [[-1, -1, 0]]
+  approach: |
+    Multi-source BFS: put every station in the queue at distance 0, then expand normally through open cells. Each cell
+    is reached first from its nearest station. O(rows * cols).
+  reference_solution: |
+    from collections import deque
+
+    def charger_distances(grid):
+        rows, cols = len(grid), len(grid[0])
+        dist = [[-1] * cols for _ in range(rows)]
+        queue = deque()
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == 2:
+                    dist[r][c] = 0
+                    queue.append((r, c))
+        while queue:
+            r, c = queue.popleft()
+            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 0 and dist[nr][nc] == -1:
+                    dist[nr][nc] = dist[r][c] + 1
+                    queue.append((nr, nc))
+        return dist
+  brute_force: |
+    def charger_distances(grid):
+        rows, cols = len(grid), len(grid[0])
+        def bfs_from(sr, sc):
+            dist = {(sr, sc): 0}
+            frontier = [(sr, sc)]
+            while frontier:
+                nxt = []
+                for r, c in frontier:
+                    for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] != 1 and (nr, nc) not in dist:
+                            dist[(nr, nc)] = dist[(r, c)] + 1
+                            nxt.append((nr, nc))
+                frontier = nxt
+            return dist
+        out = [[-1] * cols for _ in range(rows)]
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == 2:
+                    out[r][c] = 0
+                elif grid[r][c] == 0:
+                    d = bfs_from(r, c)
+                    best = [v for (y, x), v in d.items() if grid[y][x] == 2]
+                    out[r][c] = min(best) if best else -1
+        return out
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            return {"grid": [[rng.choices([0, 1, 2], [0.7, 0.25, 0.05])[0] for _ in range(200)] for _ in range(200)]}
+        top = 4 if size == "small" else 7
+        r, c = rng.randint(1, top), rng.randint(1, top)
+        return {"grid": [[rng.choices([0, 1, 2], [0.6, 0.25, 0.15])[0] for _ in range(c)] for _ in range(r)]}
+  input_validator: |
+    def valid(grid):
+        return (1 <= len(grid) <= 200 and 1 <= len(grid[0]) <= 200 and all(len(r) == len(grid[0]) for r in grid)
+                and all(v in (0, 1, 2) for r in grid for v in r))
+  tricky_inputs:
+    - {args: {grid: [[2]]}, why_tricky: Only a station}
+    - {args: {grid: [[0, 0], [0, 0]]}, why_tricky: "No stations: every open cell is -1"}
+    - {args: {grid: [[1]]}, why_tricky: Only a wall}
+    - {args: {grid: [[2, 0, 0, 0, 2]]}, why_tricky: "Two stations: the middle cell is 2 from both"}
+    - {args: {grid: [[2, 1, 0], [0, 1, 0], [0, 0, 0]]}, why_tricky: Path must go around the wall}
+    - {args: {grid: [[0, 1, 2], [1, 1, 0]]}, why_tricky: "A walled-off open cell stays -1"}
+  optimal_time: O(rows * cols)
+  optimal_space: O(rows * cols)
+  hints:
+    - Running a BFS from every cell is too slow. Can you reverse the direction?
+    - "Distances from cells to stations equal distances from stations to cells."
+    - "Start one BFS with all stations in the queue at distance 0."
+  followups:
+    - question: "Why does starting all stations together give the nearest distance?"
+      key_points: ["It is like a single super-source joined to every station", "BFS reaches each cell first from the closest one"]
+    - question: "What is the cost of running BFS from every station separately?"
+      key_points: ["O(stations * cells)", "Up to O(cells^2)"]
+    - question: "How would you also return which station is nearest?"
+      key_points: ["Carry the station id in the queue", "Copy it to each cell you reach", "Ties go to whoever reaches first"]
+    - question: "What if moving into some cells cost 2 steps?"
+      key_points: ["Weighted edges", "Multi-source Dijkstra"]
+
+- key: grid-shortest-path--count-shortest
+  base_slug: grid-shortest-path
+  source: session
+  twist_type: output
+  twist_summary: Count how many different shortest paths there are.
+  title: How many shortest routes?
+  difficulty: medium
+  statement: |
+    grid is a rectangle of 0s (open) and 1s (wall). Moving up, down, left or right costs one step. Count the
+    different shortest paths from the top-left cell to the bottom-right cell, modulo 1000000007. Return 0 if the
+    target can't be reached or either corner is a wall.
+  constraints:
+    - "1 ≤ rows, cols ≤ 200"
+    - "grid[r][c] is 0 or 1"
+  signature: {name: count_shortest, params: [{name: grid, type: "int[][]"}], returns: int}
+  examples:
+    - args: {grid: [[0, 0, 0], [0, 1, 0], [0, 0, 0]]}
+      output: 2
+    - args: {grid: [[0, 0], [0, 0]]}
+      output: 2
+  approach: |
+    BFS from the start, storing for each cell its distance and the number of shortest ways to reach it. When
+    expanding cell u to neighbour v: if v is new, set dist[v] = dist[u] + 1 and ways[v] = ways[u]; if
+    dist[v] == dist[u] + 1, add ways[u] to ways[v]. Work modulo 10^9 + 7. O(rows * cols).
+  reference_solution: |
+    from collections import deque
+
+    def count_shortest(grid):
+        mod = 10**9 + 7
+        rows, cols = len(grid), len(grid[0])
+        if grid[0][0] == 1 or grid[rows - 1][cols - 1] == 1:
+            return 0
+        dist = [[-1] * cols for _ in range(rows)]
+        ways = [[0] * cols for _ in range(rows)]
+        dist[0][0], ways[0][0] = 0, 1
+        queue = deque([(0, 0)])
+        while queue:
+            r, c = queue.popleft()
+            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 0:
+                    if dist[nr][nc] == -1:
+                        dist[nr][nc] = dist[r][c] + 1
+                        ways[nr][nc] = ways[r][c]
+                        queue.append((nr, nc))
+                    elif dist[nr][nc] == dist[r][c] + 1:
+                        ways[nr][nc] = (ways[nr][nc] + ways[r][c]) % mod
+        return ways[rows - 1][cols - 1] % mod
+  brute_force: |
+    def count_shortest(grid):
+        rows, cols = len(grid), len(grid[0])
+        if grid[0][0] == 1 or grid[-1][-1] == 1:
+            return 0
+        best = [None]
+        count = [0]
+        seen = {(0, 0)}
+        def dfs(r, c, d):
+            if best[0] is not None and d > best[0]:
+                return
+            if (r, c) == (rows - 1, cols - 1):
+                if best[0] is None or d < best[0]:
+                    best[0], count[0] = d, 1
+                elif d == best[0]:
+                    count[0] += 1
+                return
+            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 0 and (nr, nc) not in seen:
+                    seen.add((nr, nc))
+                    dfs(nr, nc, d + 1)
+                    seen.remove((nr, nc))
+        dfs(0, 0, 0)
+        return count[0] % (10**9 + 7)
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            return {"grid": [[1 if rng.random() < 0.1 else 0 for _ in range(200)] for _ in range(200)]}
+        top = 3 if size == "small" else 4
+        r, c = rng.randint(1, top), rng.randint(1, top)
+        return {"grid": [[1 if rng.random() < 0.25 else 0 for _ in range(c)] for _ in range(r)]}
+  input_validator: |
+    def valid(grid):
+        return (1 <= len(grid) <= 200 and 1 <= len(grid[0]) <= 200 and all(len(r) == len(grid[0]) for r in grid)
+                and all(v in (0, 1) for r in grid for v in r))
+  tricky_inputs:
+    - {args: {grid: [[0]]}, why_tricky: "Start is the target: 1 path of length 0"}
+    - {args: {grid: [[1]]}, why_tricky: "Start is a wall: 0"}
+    - {args: {grid: [[0, 1], [1, 0]]}, why_tricky: "Unreachable: 0"}
+    - {args: {grid: [[0, 0, 0, 0]]}, why_tricky: "Single row: exactly 1 path"}
+    - {args: {grid: [[0, 0, 0], [0, 0, 0], [0, 0, 0]]}, why_tricky: "Open 3x3: C(4, 2) = 6"}
+    - {args: {grid: [[0, 0, 0], [0, 0, 0], [0, 0, 1]]}, why_tricky: "Target is a wall: 0"}
+  optimal_time: O(rows * cols)
+  optimal_space: O(rows * cols)
+  hints:
+    - BFS gives each cell's shortest distance. How do paths to a cell relate to paths to its neighbours?
+    - "Shortest paths to v come only through neighbours u with dist[u] = dist[v] - 1."
+    - "During BFS, add ways[u] to ways[v] whenever dist[v] == dist[u] + 1; take results modulo 10^9 + 7."
+  followups:
+    - question: "Why is it safe to add ways[u] to ways[v] while BFS is still running?"
+      key_points: ["All cells at distance d are popped before any at d + 1", "So ways[u] is final when u is popped"]
+    - question: "Why the modulo?"
+      key_points: ["The count grows exponentially", "An open 200 x 200 grid has about C(398, 199) paths"]
+    - question: "If there were no walls, what's the closed form?"
+      key_points: ["C(rows + cols - 2, rows - 1)", "Choose which steps go down"]
+    - question: "What if moves had different costs?"
+      key_points: ["Dijkstra with the same counting rule", "Add counts on equal distance, reset on a shorter one"]

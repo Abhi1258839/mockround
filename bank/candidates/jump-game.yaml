@@ -1,0 +1,268 @@
+- key: jump-game--min-jumps
+  base_slug: jump-game
+  source: session
+  twist_type: output
+  twist_summary: Return the fewest jumps to the end (or -1), not just whether it is reachable.
+  title: Fewest hops to the end
+  difficulty: medium
+  statement: |
+    You start at index 0 of an array jump of non-negative integers. From index i you may move forward by 1 to jump[i]
+    positions. Return the fewest moves needed to reach the last index, or -1 if it can't be reached.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "0 ≤ jump[i] ≤ 10^5"
+  signature: {name: min_jumps, params: [{name: jump, type: "int[]"}], returns: int}
+  examples:
+    - args: {jump: [2, 3, 1, 1, 4]}
+      output: 2
+      explanation: "0 -> 1 -> 4."
+    - args: {jump: [3, 2, 1, 0, 4]}
+      output: -1
+  approach: |
+    Greedy BFS by levels: [0, end] is the range reachable with the current number of jumps. Scan i through that range
+    tracking the farthest i + jump[i]. When i reaches end, take one more jump and set end = farthest; if farthest
+    didn't move past end, the last index is unreachable. O(n).
+  reference_solution: |
+    def min_jumps(jump):
+        n = len(jump)
+        if n == 1:
+            return 0
+        jumps = 0
+        end = farthest = 0
+        for i in range(n - 1):
+            farthest = max(farthest, i + jump[i])
+            if i == end:
+                if farthest <= i:
+                    return -1
+                jumps += 1
+                end = farthest
+                if end >= n - 1:
+                    return jumps
+        return jumps if end >= n - 1 else -1
+  brute_force: |
+    def min_jumps(jump):
+        n = len(jump)
+        dist = [None] * n
+        dist[0] = 0
+        frontier = [0]
+        while frontier:
+            nxt = []
+            for i in frontier:
+                for step in range(1, jump[i] + 1):
+                    j = i + step
+                    if j < n and dist[j] is None:
+                        dist[j] = dist[i] + 1
+                        nxt.append(j)
+            frontier = nxt
+        return dist[-1] if dist[-1] is not None else -1
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            return {"jump": [rng.randint(0, 3) if rng.random() < 0.9 else rng.randint(0, 10**5) for _ in range(n)]}
+        n = rng.randint(1, 8 if size == "small" else 30)
+        return {"jump": [rng.randint(0, 3) for _ in range(n)]}
+  input_validator: |
+    def valid(jump):
+        return 1 <= len(jump) <= 10**5 and all(0 <= x <= 10**5 for x in jump)
+  tricky_inputs:
+    - {args: {jump: [0]}, why_tricky: "Already at the end: 0 moves"}
+    - {args: {jump: [0, 1]}, why_tricky: "Stuck at the start: -1"}
+    - {args: {jump: [5, 0, 0, 0]}, why_tricky: "One jump overshoots the end, which is fine"}
+    - {args: {jump: [1, 1, 1, 1]}, why_tricky: "Only single steps: n - 1 moves"}
+    - {args: {jump: [2, 0, 0, 1]}, why_tricky: "Gap of zeros you can't cross: -1"}
+    - {args: {jump: [1, 4, 1, 1, 1, 1]}, why_tricky: "Taking the big jump second is optimal: 2"}
+  optimal_time: O(n)
+  optimal_space: O(1)
+  hints:
+    - Think of BFS where each level is everything reachable with k jumps. What shape does a level have?
+    - "Each level is a contiguous range of indices."
+    - "Scan the current range, track the farthest reach, and when you hit the range's end start the next level."
+  followups:
+    - question: "Why is each BFS level a contiguous range?"
+      key_points: ["From i you can land on every index from i + 1 to i + jump[i]", "Unions of such ranges starting from a range stay contiguous"]
+    - question: "Why is the greedy optimal?"
+      key_points: ["It is exactly BFS by levels", "BFS gives the fewest jumps"]
+    - question: "How would you return the indices you land on?"
+      key_points: ["Record which i produced the farthest reach for each level", "Or BFS with parent pointers"]
+    - question: "What if jumps could also go backwards?"
+      key_points: ["Levels stop being ranges", "Use a normal BFS with a visited array"]
+
+- key: jump-game--both-directions
+  base_slug: jump-game
+  source: session
+  twist_type: condition
+  twist_summary: Each move is exactly jump[i] to the left or right, and the goal is any zero.
+  title: Hop to a resting stone
+  difficulty: medium
+  statement: |
+    Stones are in a row; stone i has the number jump[i] painted on it. From stone i you must hop exactly jump[i]
+    stones to the left or to the right (staying inside the row). Starting at stone start, can you reach any stone
+    painted 0? Return true or false.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "0 ≤ jump[i] < n"
+    - "0 ≤ start < n"
+  signature: {name: can_reach_zero, params: [{name: jump, type: "int[]"}, {name: start, type: int}], returns: bool}
+  examples:
+    - args: {jump: [4, 2, 3, 0, 3, 1, 2], start: 5}
+      output: true
+      explanation: "5 -> 4 -> 1 -> 3."
+    - args: {jump: [3, 0, 2, 1, 2], start: 2}
+      output: false
+  approach: |
+    BFS (or iterative DFS) from start over the graph where i connects to i - jump[i] and i + jump[i]; mark visited
+    stones. Return true as soon as a stone with value 0 is visited. O(n).
+  reference_solution: |
+    from collections import deque
+
+    def can_reach_zero(jump, start):
+        n = len(jump)
+        seen = [False] * n
+        seen[start] = True
+        queue = deque([start])
+        while queue:
+            i = queue.popleft()
+            if jump[i] == 0:
+                return True
+            for j in (i - jump[i], i + jump[i]):
+                if 0 <= j < n and not seen[j]:
+                    seen[j] = True
+                    queue.append(j)
+        return False
+  brute_force: |
+    def can_reach_zero(jump, start):
+        n = len(jump)
+        reach = {start}
+        changed = True
+        while changed:
+            changed = False
+            for i in list(reach):
+                for j in (i - jump[i], i + jump[i]):
+                    if 0 <= j < n and j not in reach:
+                        reach.add(j)
+                        changed = True
+        return any(jump[i] == 0 for i in reach)
+  input_generator: |
+    def gen(rng, size):
+        n = 10**5 if size == "max" else rng.randint(1, 8 if size == "small" else 30)
+        jump = [rng.randint(0, n - 1) if rng.random() < 0.85 else 0 for _ in range(n)]
+        return {"jump": jump, "start": rng.randrange(n)}
+  input_validator: |
+    def valid(jump, start):
+        n = len(jump)
+        return 1 <= n <= 10**5 and 0 <= start < n and all(0 <= x < n for x in jump)
+  tricky_inputs:
+    - {args: {jump: [0], start: 0}, why_tricky: "Start on a zero"}
+    - {args: {jump: [1, 1], start: 0}, why_tricky: "Bouncing between two stones forever: false, needs visited"}
+    - {args: {jump: [2, 1, 0], start: 0}, why_tricky: "One hop right lands on the zero"}
+    - {args: {jump: [0, 3, 1, 1], start: 3}, why_tricky: "Hops go back and forth between 1, 2 and 3 but never land on the zero at index 0: false"}
+    - {args: {jump: [1, 2, 3, 3], start: 1}, why_tricky: No zero at all}
+    - {args: {jump: [3, 1, 2, 0, 1], start: 0}, why_tricky: "Direct hop of 3 to the zero"}
+  optimal_time: O(n)
+  optimal_space: O(n)
+  hints:
+    - Draw each stone as a node. How many edges does each node have?
+    - "Each stone has at most two neighbours: i - jump[i] and i + jump[i]."
+    - "BFS from start with a visited array; succeed when you visit a zero."
+  followups:
+    - question: "Why do you need a visited array?"
+      key_points: ["Hops can form cycles", "Without it the search can loop forever"]
+    - question: "Can you reuse the input array instead of a visited array?"
+      key_points: ["Mark visited stones by negating their value", "Only if you may modify input"]
+    - question: "How would you find the fewest hops to a zero?"
+      key_points: ["BFS already gives it", "Track the level of each stone"]
+    - question: "Is DFS or BFS better here?"
+      key_points: ["Both are O(n) for yes/no", "Recursive DFS can overflow on 10^5 stones", "Use BFS or an explicit stack"]
+
+- key: jump-game--blocked-cells
+  base_slug: jump-game
+  source: session
+  twist_type: constraint
+  twist_summary: Some cells are blocked and you can't land on them.
+  title: Reach the end over broken tiles
+  difficulty: medium
+  statement: |
+    You start at index 0 of an array jump of non-negative integers. From index i you may move forward by 1 to jump[i]
+    positions, but you can't land on a broken tile: blocked[i] is true for broken tiles (tile 0 is never broken).
+    Return true if you can land on the last index.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "0 ≤ jump[i] ≤ 10^5"
+    - "blocked[0] is false"
+  signature: {name: can_cross, params: [{name: jump, type: "int[]"}, {name: blocked, type: "bool[]"}], returns: bool}
+  examples:
+    - args: {jump: [2, 9, 1, 1], blocked: [false, true, false, false]}
+      output: true
+      explanation: "0 -> 2 -> 3. Tile 1 has a big number but can't be used."
+    - args: {jump: [1, 3, 1, 1], blocked: [false, true, false, false]}
+      output: false
+  approach: |
+    Greedy farthest reach, skipping broken tiles: scan i from 0 while i <= farthest; if tile i isn't broken it is
+    reachable (some reachable tile before it can jump onto it), so update farthest = max(farthest, i + jump[i]).
+    Broken tiles are never reached and never extend the reach. Answer: the last tile is not broken and
+    farthest >= n - 1 when the scan reaches it. O(n).
+  reference_solution: |
+    def can_cross(jump, blocked):
+        n = len(jump)
+        farthest = 0
+        for i in range(n):
+            if i > farthest:
+                return False
+            if blocked[i]:
+                continue
+            if i == n - 1:
+                return True
+            farthest = max(farthest, i + jump[i])
+        return False
+  brute_force: |
+    def can_cross(jump, blocked):
+        n = len(jump)
+        reach = [False] * n
+        reach[0] = True
+        for i in range(n):
+            if not reach[i]:
+                continue
+            for step in range(1, jump[i] + 1):
+                j = i + step
+                if j < n and not blocked[j]:
+                    reach[j] = True
+        return reach[-1]
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            jump = [rng.randint(1, 5) for _ in range(n)]
+            blocked = [rng.random() < 0.3 for _ in range(n)]
+        else:
+            n = rng.randint(1, 8 if size == "small" else 30)
+            jump = [rng.randint(0, 3) for _ in range(n)]
+            blocked = [rng.random() < 0.3 for _ in range(n)]
+        blocked[0] = False
+        return {"jump": jump, "blocked": blocked}
+  input_validator: |
+    def valid(jump, blocked):
+        return (1 <= len(jump) <= 10**5 and len(blocked) == len(jump) and not blocked[0]
+                and all(0 <= x <= 10**5 for x in jump))
+  tricky_inputs:
+    - {args: {jump: [0], blocked: [false]}, why_tricky: "Start is the end"}
+    - {args: {jump: [3, 0, 0, 0], blocked: [false, false, false, true]}, why_tricky: "The last tile is broken"}
+    - {args: {jump: [1, 1, 1], blocked: [false, true, false]}, why_tricky: "Only small jumps and a broken tile in the way"}
+    - {args: {jump: [2, 100, 1, 0], blocked: [false, true, false, false]}, why_tricky: "A broken tile with a big jump must not extend the reach"}
+    - {args: {jump: [1, 0, 5], blocked: [false, false, false]}, why_tricky: "No broken tiles, stuck on a zero"}
+    - {args: {jump: [4, 0, 0, 0, 0], blocked: [false, true, true, true, false]}, why_tricky: "One jump over several broken tiles"}
+  optimal_time: O(n)
+  optimal_space: O(1)
+  hints:
+    - In the base problem the reachable tiles form a prefix. What changes when some tiles are broken?
+    - "A tile within the farthest reach is reachable unless it's broken; broken tiles add nothing."
+    - "Greedy farthest reach, skipping broken tiles when updating it."
+  followups:
+    - question: "Why is a non-broken tile at index i <= farthest always reachable?"
+      key_points: ["farthest came from a reachable tile j < i with j + jump[j] >= i", "From j you can land anywhere in j+1..j+jump[j]", "Including i"]
+    - question: "What would go wrong if you updated farthest from broken tiles?"
+      key_points: ["You'd use jumps from tiles you can't stand on", "Answers could be wrongly true"]
+    - question: "How would you find the fewest jumps now?"
+      key_points: ["Levels are no longer contiguous", "BFS with a window or a monotonic approach", "Or greedy levels that skip broken tiles"]
+    - question: "What is the space complexity?"
+      key_points: ["O(1) besides the input", "Only the farthest reach is stored"]

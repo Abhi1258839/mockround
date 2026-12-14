@@ -1,0 +1,242 @@
+# Pilot candidates written by Claude in a working session (source: session), in the same
+# format generate_variants.py writes. Nothing here is trusted until verify.py passes it.
+
+- key: two-sum--within-k
+  base_slug: two-sum
+  source: session
+  twist_type: constraint
+  twist_summary: The two positions may be at most k apart, and the nearest partner wins.
+  title: Close pair with a target sum
+  difficulty: easy
+  statement: |
+    A sensor writes one integer reading per second into a list a. You want two readings taken close together
+    whose sum is exactly target: positions i < j with a[i] + a[j] == target and j - i <= k.
+
+    Return [i, j]. If several pairs work, choose the smallest j, and for that j the largest i (the nearest
+    earlier reading). Return [-1, -1] if no pair works.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "1 ≤ k ≤ 10^5"
+    - "-10^9 ≤ a[i], target ≤ 10^9"
+  signature: {name: close_pair, params: [{name: a, type: "int[]"}, {name: target, type: int}, {name: k, type: int}], returns: "int[]"}
+  examples:
+    - args: {a: [3, 1, 4, 2, 3], target: 6, k: 2}
+      output: [2, 3]
+      explanation: "4 + 2 = 6 at positions 2 and 3. The pair (0, 4) also sums to 6 but is 4 apart."
+    - args: {a: [5, 0, 0, 5], target: 10, k: 2}
+      output: [-1, -1]
+      explanation: The only two 5s are 3 apart.
+  approach: |
+    Scan j from left to right with a map from value to the LAST index where it appeared.
+    For each j: look up need = target - a[j]. If it is in the map and j - last[need] <= k, return [last[need], j].
+    Then set last[a[j]] = j (after the lookup, so i < j).
+    The last index is the nearest earlier copy, so if it is too far, every earlier copy is too far as well.
+  reference_solution: |
+    def close_pair(a, target, k):
+        last = {}
+        for j, x in enumerate(a):
+            need = target - x
+            i = last.get(need)
+            if i is not None and j - i <= k:
+                return [i, j]
+            last[x] = j
+        return [-1, -1]
+  brute_force: |
+    def close_pair(a, target, k):
+        for j in range(len(a)):
+            for i in range(j - 1, -1, -1):
+                if j - i <= k and a[i] + a[j] == target:
+                    return [i, j]
+        return [-1, -1]
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            a = [rng.randint(-10**9, 10**9) for _ in range(n)]
+            return {"a": a, "target": rng.randint(-10**9, 10**9), "k": rng.randint(1, n)}
+        n = rng.randint(1, 8 if size == "small" else 30)
+        span = 4 if size == "small" else 10
+        a = [rng.randint(-span, span) for _ in range(n)]
+        return {"a": a, "target": rng.randint(-2 * span, 2 * span), "k": rng.randint(1, n + 1)}
+  input_validator: |
+    def valid(a, target, k):
+        return (1 <= len(a) <= 10**5 and 1 <= k <= 10**5 and -10**9 <= target <= 10**9
+                and all(-10**9 <= x <= 10**9 for x in a))
+  tricky_inputs:
+    - {args: {a: [7], target: 14, k: 1}, why_tricky: Single element can't pair with itself}
+    - {args: {a: [2, 9, 2, 2], target: 4, k: 1}, why_tricky: "Duplicates: the nearest earlier copy must be used, not the first one"}
+    - {args: {a: [1, 5, 5, 1], target: 2, k: 2}, why_tricky: The only pair is exactly k + 1 apart}
+    - {args: {a: [-3, 0, 3, -3, 6], target: 3, k: 1}, why_tricky: "Negatives and zero; (0, 2) is 2 apart, the answer is (3, 4)"}
+    - {args: {a: [4, 1, 4], target: 8, k: 2}, why_tricky: "The pair is exactly k apart, which is allowed"}
+    - {args: {a: [1000000000, -1000000000, 1000000000], target: 0, k: 1}, why_tricky: "Extreme values; a[i] + a[j] must not be computed in a way that overflows"}
+  optimal_time: O(n)
+  optimal_space: O(n)
+  hints:
+    - For a fixed j, which earlier position is the best partner to check?
+    - Among several earlier copies of the needed value, only the most recent one can be close enough.
+    - Keep a map from value to the last index it appeared at; check target - a[j] and the distance before storing a[j].
+  followups:
+    - question: "Why is it enough to remember only the last index of each value?"
+      key_points: ["The last index is the nearest copy to j", "If the nearest copy is more than k away every earlier copy is too", "The tie rule wants the largest i which is that same index"]
+    - question: "What changes if the rule were the smallest i instead of the largest?"
+      key_points: ["Need the earliest index that is still within the window", "Keep indices in a queue per value or a sliding window map", "Remove indices that fall out of the window"]
+    - question: "How could a[i] + a[j] overflow, and how do you avoid it?"
+      key_points: ["Two values near 10^9 add to more than 2^31 - 1", "Compute need = target - a[j] in a 64-bit type", "Or use long for the sum"]
+    - question: "Can you solve it in O(k) extra space instead of O(n)?"
+      key_points: ["Only the last k positions matter", "Remove a[j - k - 1] from the map when it leaves the window", "Careful when that value appeared again later"]
+
+- key: two-sum--count-pairs
+  base_slug: two-sum
+  source: session
+  twist_type: output
+  twist_summary: Count every pair that sums to the target instead of returning one.
+  title: How many pairs make the target?
+  difficulty: easy
+  statement: |
+    A shop sells items with prices a[0..n-1]. A gift card is worth exactly target. Count the pairs of
+    different items (positions i < j) whose prices add up to exactly target.
+  constraints:
+    - "1 ≤ n ≤ 10^5"
+    - "-10^9 ≤ a[i], target ≤ 10^9"
+  signature: {name: count_pairs, params: [{name: a, type: "int[]"}, {name: target, type: int}], returns: long}
+  examples:
+    - args: {a: [1, 5, 3, 3, 7], target: 6}
+      output: 2
+      explanation: "(1, 5) at positions 0 and 1, and (3, 3) at positions 2 and 3."
+    - args: {a: [2, 2, 2], target: 4}
+      output: 3
+      explanation: Every two of the three 2s form a pair.
+  approach: |
+    Scan left to right with a map counting how many times each value has been seen so far.
+    For each a[j], add count[target - a[j]] to the answer, then increment count[a[j]].
+    Use a 64-bit counter: n = 10^5 equal values give about 5 * 10^9 pairs.
+  reference_solution: |
+    def count_pairs(a, target):
+        seen = {}
+        total = 0
+        for x in a:
+            total += seen.get(target - x, 0)
+            seen[x] = seen.get(x, 0) + 1
+        return total
+  brute_force: |
+    def count_pairs(a, target):
+        n = len(a)
+        return sum(1 for i in range(n) for j in range(i + 1, n) if a[i] + a[j] == target)
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            if rng.random() < 0.5:
+                return {"a": [7] * n, "target": 14}
+            return {"a": [rng.randint(-10**9, 10**9) for _ in range(n)], "target": rng.randint(-10**9, 10**9)}
+        n = rng.randint(1, 8 if size == "small" else 30)
+        span = 3 if size == "small" else 8
+        return {"a": [rng.randint(-span, span) for _ in range(n)], "target": rng.randint(-2 * span, 2 * span)}
+  input_validator: |
+    def valid(a, target):
+        return 1 <= len(a) <= 10**5 and -10**9 <= target <= 10**9 and all(-10**9 <= x <= 10**9 for x in a)
+  tricky_inputs:
+    - {args: {a: [4], target: 8}, why_tricky: One item can't pair with itself}
+    - {args: {a: [3, 3, 3, 3], target: 6}, why_tricky: "All equal: 4 choose 2 = 6 pairs, a value must not pair with itself"}
+    - {args: {a: [0, 0, 0], target: 0}, why_tricky: Zero target with zeros}
+    - {args: {a: [-2, 2, -2, 2], target: 0}, why_tricky: "Negatives: each -2 pairs with each 2, giving 4"}
+    - {args: {a: [1, 2, 3], target: 100}, why_tricky: No pair at all}
+    - {args: {a: [1000000000, -1000000000, 1000000000], target: 0}, why_tricky: Extreme values cancel out}
+  optimal_time: O(n)
+  optimal_space: O(n)
+  hints:
+    - For each item, how many earlier items could be its partner?
+    - The number of good partners for a[j] is the number of earlier items equal to target - a[j].
+    - Keep a count map of values seen so far; add count[target - a[j]] before adding a[j] itself.
+  followups:
+    - question: "What is the largest possible answer, and which type do you need to store it?"
+      key_points: ["All n values equal and target = 2 * value gives n(n-1)/2", "About 5 * 10^9 for n = 10^5", "A 64-bit integer"]
+    - question: "Why do you add a[j] to the map after the lookup and not before?"
+      key_points: ["Otherwise a value could pair with itself when target = 2 * a[j]", "Pairs need i < j"]
+    - question: "If the array were sorted, how would you count without extra space?"
+      key_points: ["Two pointers from both ends", "When the ends are equal values count the run lengths", "When a[lo] == a[hi] the block gives m(m-1)/2 pairs"]
+    - question: "How would you count pairs whose sum is at most target instead?"
+      key_points: ["Sort then two pointers", "If a[lo] + a[hi] <= target all hi - lo pairs with lo count", "O(n log n)"]
+
+- key: two-sum--two-lists
+  base_slug: two-sum
+  source: session
+  twist_type: structure
+  twist_summary: The two numbers come from two different lists.
+  title: One from each list
+  difficulty: easy
+  statement: |
+    Two teams post their task estimates: team A's estimates are a, team B's are b. Pair one task from A with
+    one from B so that a[i] + b[j] == target.
+
+    Return [i, j]. If several pairs work, choose the smallest i, and for that i the smallest j.
+    Return [-1, -1] if no pair works.
+  constraints:
+    - "1 ≤ len(a), len(b) ≤ 10^5"
+    - "-10^9 ≤ a[i], b[j], target ≤ 10^9"
+  signature: {name: cross_pair, params: [{name: a, type: "int[]"}, {name: b, type: "int[]"}, {name: target, type: int}], returns: "int[]"}
+  examples:
+    - args: {a: [4, 1, 6], b: [5, 6, 3], target: 7}
+      output: [0, 2]
+      explanation: "4 + 3 = 7. The pair 1 + 6 also works, but it has a larger i."
+    - args: {a: [3, 8], b: [1, 9], target: 100}
+      output: [-1, -1]
+  approach: |
+    Build a map from each value in b to the FIRST index where it appears.
+    Scan a from left to right; for a[i], if target - a[i] is in the map, return [i, first[target - a[i]]].
+  reference_solution: |
+    def cross_pair(a, b, target):
+        first = {}
+        for j, y in enumerate(b):
+            if y not in first:
+                first[y] = j
+        for i, x in enumerate(a):
+            j = first.get(target - x)
+            if j is not None:
+                return [i, j]
+        return [-1, -1]
+  brute_force: |
+    def cross_pair(a, b, target):
+        for i in range(len(a)):
+            for j in range(len(b)):
+                if a[i] + b[j] == target:
+                    return [i, j]
+        return [-1, -1]
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            return {"a": [rng.randint(-10**9, 10**9) for _ in range(n)],
+                    "b": [rng.randint(-10**9, 10**9) for _ in range(n)],
+                    "target": rng.randint(-10**9, 10**9)}
+        top = 8 if size == "small" else 30
+        span = 4 if size == "small" else 10
+        return {"a": [rng.randint(-span, span) for _ in range(rng.randint(1, top))],
+                "b": [rng.randint(-span, span) for _ in range(rng.randint(1, top))],
+                "target": rng.randint(-2 * span, 2 * span)}
+  input_validator: |
+    def valid(a, b, target):
+        ok = lambda xs: 1 <= len(xs) <= 10**5 and all(-10**9 <= x <= 10**9 for x in xs)
+        return ok(a) and ok(b) and -10**9 <= target <= 10**9
+  tricky_inputs:
+    - {args: {a: [5], b: [5], target: 10}, why_tricky: One element in each list}
+    - {args: {a: [2, 2], b: [3, 3, 3], target: 5}, why_tricky: "Duplicates in both lists: answer is the first index of each"}
+    - {args: {a: [9, 1], b: [1, 9], target: 10}, why_tricky: "Both a[0] and a[1] have partners; the smallest i wins"}
+    - {args: {a: [-5, 0], b: [5, 0], target: 0}, why_tricky: "Negatives and zero: a[0] = -5 pairs with b[0] = 5 first"}
+    - {args: {a: [1, 2, 3], b: [10, 20], target: 4}, why_tricky: "Sum exists inside a but not across the lists"}
+    - {args: {a: [1000000000], b: [1000000000], target: 1000000000}, why_tricky: "target - a[i] is 0, which isn't in b; large values"}
+  optimal_time: O(n + m)
+  optimal_space: O(m)
+  hints:
+    - For a fixed i, what value would you need to find in b?
+    - Looking it up in b quickly needs a hash map built before you scan a.
+    - Map each value of b to its first index, then scan a in order and return the first hit.
+  followups:
+    - question: "Which list should you put in the hash map if one is much smaller than the other?"
+      key_points: ["Map the smaller list to save memory", "But the tie rule needs the first i so scanning order matters", "Either map b and scan a or map a with first indices and pick the best i"]
+    - question: "If both lists were sorted, how would you do it in O(1) extra space?"
+      key_points: ["Pointer at the start of a and the end of b", "Move the pointer whose move fixes the sum", "Tie rule needs care because this finds some pair not the smallest i"]
+    - question: "How would you count all cross pairs instead of returning one?"
+      key_points: ["Count map of b", "Add count[target - a[i]] for each i", "Use a 64-bit counter"]
+    - question: "What breaks if a value in b repeats and you overwrite the map entry?"
+      key_points: ["Overwriting stores the last index", "The tie rule asks for the smallest j", "Only insert when the value is new"]

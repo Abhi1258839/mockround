@@ -1,0 +1,494 @@
+{
+  "summary": {
+    "checked": 60,
+    "verified": 60,
+    "discarded": 0,
+    "discard_rate": 0.0,
+    "base_problems": 20,
+    "sandbox": "docker python:3.12-slim",
+    "random_cases_per_variant": 300,
+    "ran_at": "2026-12-14T23:28:16Z"
+  },
+  "variants": [
+    {
+      "key": "first-occurrence--count",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 40.4
+    },
+    {
+      "key": "first-occurrence--descending",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 74.3
+    },
+    {
+      "key": "first-occurrence--closest",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 35.6
+    },
+    {
+      "key": "grid-shortest-path--break-one-wall",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 232.8
+    },
+    {
+      "key": "grid-shortest-path--nearest-exit",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 64.8
+    },
+    {
+      "key": "grid-shortest-path--count-shortest",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 76.3
+    },
+    {
+      "key": "house-robber--circle",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 163.8
+    },
+    {
+      "key": "house-robber--gap-k",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 87.4
+    },
+    {
+      "key": "house-robber--which-houses",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 115.1
+    },
+    {
+      "key": "jump-game--min-jumps",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 86.3
+    },
+    {
+      "key": "jump-game--both-directions",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 30.7
+    },
+    {
+      "key": "jump-game--blocked-cells",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 63.2
+    },
+    {
+      "key": "kth-largest--sorted-rows",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 114.3
+    },
+    {
+      "key": "kth-largest--top-k-frequent",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 195.6
+    },
+    {
+      "key": "kth-largest--running",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 115.3
+    },
+    {
+      "key": "level-order--right-view",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 199.3
+    },
+    {
+      "key": "level-order--zigzag",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 340.9
+    },
+    {
+      "key": "level-order--columns",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 279.1
+    },
+    {
+      "key": "longest-increasing-subsequence--non-decreasing",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 113.3
+    },
+    {
+      "key": "longest-increasing-subsequence--count",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 173.4
+    },
+    {
+      "key": "longest-increasing-subsequence--bounded-step",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 57.2
+    },
+    {
+      "key": "longest-substring-without-repeats--k-distinct",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 70.1
+    },
+    {
+      "key": "longest-substring-without-repeats--must-contain",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 29.5
+    },
+    {
+      "key": "longest-substring-without-repeats--count-substrings",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 45.3
+    },
+    {
+      "key": "merge-intervals--free-gaps",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 917.0
+    },
+    {
+      "key": "merge-intervals--strict-overlap",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 986.4
+    },
+    {
+      "key": "merge-intervals--insert",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 573.3
+    },
+    {
+      "key": "merge-sorted-lists--drop-duplicates",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 188.1
+    },
+    {
+      "key": "merge-sorted-lists--k-sorted-lists",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 245.9
+    },
+    {
+      "key": "merge-sorted-lists--kth-of-merged",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 197.0
+    },
+    {
+      "key": "next-greater--wait-days",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 103.5
+    },
+    {
+      "key": "next-greater--circular",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 192.3
+    },
+    {
+      "key": "next-greater--by-margin",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 191.3
+    },
+    {
+      "key": "number-of-islands--largest-area",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 113.0
+    },
+    {
+      "key": "number-of-islands--closed",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 115.3
+    },
+    {
+      "key": "number-of-islands--min-size",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 212.9
+    },
+    {
+      "key": "reverse-list--groups-of-k",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 132.7
+    },
+    {
+      "key": "reverse-list--between",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 168.4
+    },
+    {
+      "key": "reverse-list--second-half",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 185.5
+    },
+    {
+      "key": "rotated-search--rotation-count",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 66.9
+    },
+    {
+      "key": "rotated-search--contains-duplicates",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 44.5
+    },
+    {
+      "key": "rotated-search--count-below",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 44.2
+    },
+    {
+      "key": "subarray-sum-k--min-length",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 87.8
+    },
+    {
+      "key": "subarray-sum-k--longest",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 142.6
+    },
+    {
+      "key": "subarray-sum-k--divisible",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 59.6
+    },
+    {
+      "key": "subset-sum-count--list-subsets",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 12.0
+    },
+    {
+      "key": "subset-sum-count--exactly-m-items",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 155.0
+    },
+    {
+      "key": "subset-sum-count--unlimited-reuse",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 39.3
+    },
+    {
+      "key": "tree-depth--shortest-leaf",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 341.5
+    },
+    {
+      "key": "tree-depth--longest-path",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 362.0
+    },
+    {
+      "key": "tree-depth--under-cap",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 271.2
+    },
+    {
+      "key": "two-sum--within-k",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 44.4
+    },
+    {
+      "key": "two-sum--count-pairs",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 54.9
+    },
+    {
+      "key": "two-sum--two-lists",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 82.1
+    },
+    {
+      "key": "valid-brackets--first-error",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 7.3
+    },
+    {
+      "key": "valid-brackets--wildcards",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 42.7
+    },
+    {
+      "key": "valid-brackets--max-depth",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 8.7
+    },
+    {
+      "key": "widest-container--min-gap",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 52.3
+    },
+    {
+      "key": "widest-container--thick-walls",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 64.5
+    },
+    {
+      "key": "widest-container--level-cap",
+      "status": "verified",
+      "source": "session",
+      "failures": [],
+      "random_cases": 300,
+      "max_size_ms": 56.9
+    }
+  ]
+}

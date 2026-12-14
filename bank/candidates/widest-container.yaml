@@ -1,0 +1,230 @@
+- key: widest-container--min-gap
+  base_slug: widest-container
+  source: session
+  twist_type: constraint
+  twist_summary: The two walls must be at least d positions apart.
+  title: Tank with a minimum width
+  difficulty: medium
+  statement: |
+    h[i] is the height of a wall at position i. A pair of walls i < j holds (j - i) * min(h[i], h[j]) units of
+    water. Safety rules say the walls of a tank must be at least d positions apart (j - i >= d).
+    Return the most water any allowed pair holds, or 0 if no pair is allowed.
+  constraints:
+    - "2 ≤ n ≤ 10^5"
+    - "1 ≤ d ≤ 10^5"
+    - "0 ≤ h[i] ≤ 10^4"
+  signature: {name: max_water_gap, params: [{name: h, type: "int[]"}, {name: d, type: int}], returns: long}
+  examples:
+    - args: {h: [5, 9, 1, 2, 6], d: 3}
+      output: 20
+      explanation: "Walls 0 and 4: width 4, height 5. Walls 1 and 4 hold 18 and are exactly 3 apart."
+    - args: {h: [3, 3], d: 2}
+      output: 0
+  approach: |
+    Two pointers lo = 0, hi = n - 1. While hi - lo >= d: record (hi - lo) * min(h[lo], h[hi]); move the pointer
+    at the shorter wall inward. The shorter wall can't do better with any closer partner (narrower and no taller
+    water level), so discarding it loses nothing, and the gap rule only removes narrower pairs.
+  reference_solution: |
+    def max_water_gap(h, d):
+        lo, hi = 0, len(h) - 1
+        best = 0
+        while hi - lo >= d:
+            best = max(best, (hi - lo) * min(h[lo], h[hi]))
+            if h[lo] <= h[hi]:
+                lo += 1
+            else:
+                hi -= 1
+        return best
+  brute_force: |
+    def max_water_gap(h, d):
+        best = 0
+        for i in range(len(h)):
+            for j in range(i + 1, len(h)):
+                if j - i >= d:
+                    best = max(best, (j - i) * min(h[i], h[j]))
+        return best
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            n = 10**5
+            return {"h": [rng.randint(0, 10**4) for _ in range(n)], "d": rng.randint(1, n)}
+        n = rng.randint(2, 8 if size == "small" else 30)
+        return {"h": [rng.randint(0, 9) for _ in range(n)], "d": rng.randint(1, n + 1)}
+  input_validator: |
+    def valid(h, d):
+        return 2 <= len(h) <= 10**5 and 1 <= d <= 10**5 and all(0 <= x <= 10**4 for x in h)
+  tricky_inputs:
+    - {args: {h: [4, 7], d: 1}, why_tricky: Two walls only}
+    - {args: {h: [4, 7, 2], d: 5}, why_tricky: d larger than any possible gap}
+    - {args: {h: [0, 8, 8, 0], d: 1}, why_tricky: "Zero-height ends; best pair is in the middle"}
+    - {args: {h: [6, 6, 6, 6, 6], d: 4}, why_tricky: "Only the outermost pair is allowed"}
+    - {args: {h: [1, 10, 10, 1, 1], d: 2}, why_tricky: "The tall walls are too close; the answer uses a short wall"}
+    - {args: {h: [10000, 0, 0, 10000], d: 3}, why_tricky: Largest heights}
+  optimal_time: O(n)
+  optimal_space: O(1)
+  hints:
+    - Start with the widest allowed pair. Which wall limits it?
+    - Pairing the shorter wall with any closer partner can't hold more water.
+    - "Two pointers from both ends; move the shorter one; stop once hi - lo < d."
+  followups:
+    - question: "Why is it safe to discard the shorter wall?"
+      key_points: ["Every other partner for it is closer", "The water level is capped by the shorter wall", "So no pair with it can beat the current one"]
+    - question: "Why does the gap rule not break the two-pointer argument?"
+      key_points: ["It only removes narrower pairs", "Pairs are visited from widest to narrowest", "Once the gap is below d nothing later is allowed"]
+    - question: "What if walls had to be at most d apart instead?"
+      key_points: ["The outer pair may be illegal", "Two pointers from the ends no longer work directly", "Use a different approach, such as processing walls by height"]
+    - question: "Which type should hold the answer?"
+      key_points: ["Width up to 10^5 times height up to 10^4 is 10^9", "Fits in 32 bits here but close; use 64-bit to be safe"]
+
+- key: widest-container--thick-walls
+  base_slug: widest-container
+  source: session
+  twist_type: condition
+  twist_summary: Walls take up a cell, so a pair i < j holds (j - i - 1) * min(h[i], h[j]).
+  title: Thick walls
+  difficulty: medium
+  statement: |
+    h[i] is the height of a one-cell-thick wall at position i. Water held between walls i < j fills only the
+    cells strictly between them, so the pair holds (j - i - 1) * min(h[i], h[j]) units (nothing else between
+    them counts, even taller walls). Return the most water any pair holds.
+  constraints:
+    - "2 ≤ n ≤ 10^5"
+    - "0 ≤ h[i] ≤ 10^4"
+  signature: {name: max_water_thick, params: [{name: h, type: "int[]"}], returns: long}
+  examples:
+    - args: {h: [3, 1, 4, 2, 3]}
+      output: 9
+      explanation: "Walls 0 and 4 have 3 cells between them and height 3."
+    - args: {h: [5, 5]}
+      output: 0
+      explanation: Adjacent walls have no cells between them.
+  approach: |
+    Same two-pointer sweep as the classic problem with the width replaced by hi - lo - 1: record
+    (hi - lo - 1) * min(h[lo], h[hi]), then move the shorter wall inward. The width still shrinks as pointers move,
+    so the shorter wall still can't do better with a closer partner.
+  reference_solution: |
+    def max_water_thick(h):
+        lo, hi = 0, len(h) - 1
+        best = 0
+        while lo < hi:
+            best = max(best, (hi - lo - 1) * min(h[lo], h[hi]))
+            if h[lo] <= h[hi]:
+                lo += 1
+            else:
+                hi -= 1
+        return best
+  brute_force: |
+    def max_water_thick(h):
+        best = 0
+        for i in range(len(h)):
+            for j in range(i + 1, len(h)):
+                best = max(best, (j - i - 1) * min(h[i], h[j]))
+        return best
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            return {"h": [rng.randint(0, 10**4) for _ in range(10**5)]}
+        n = rng.randint(2, 8 if size == "small" else 30)
+        return {"h": [rng.randint(0, 9) for _ in range(n)]}
+  input_validator: |
+    def valid(h):
+        return 2 <= len(h) <= 10**5 and all(0 <= x <= 10**4 for x in h)
+  tricky_inputs:
+    - {args: {h: [9, 9]}, why_tricky: "Two walls, zero cells between: 0"}
+    - {args: {h: [1, 9, 9, 1]}, why_tricky: "Tall walls are adjacent; the short outer pair wins with 2"}
+    - {args: {h: [0, 0, 0]}, why_tricky: All zero heights}
+    - {args: {h: [2, 100, 2]}, why_tricky: "A taller wall in the middle doesn't block the outer pair in this model"}
+    - {args: {h: [4, 3, 2, 1, 4]}, why_tricky: Decreasing then a tall end}
+    - {args: {h: [10000, 1, 1, 1, 10000]}, why_tricky: Largest heights}
+  optimal_time: O(n)
+  optimal_space: O(1)
+  hints:
+    - How does the width formula change, and does it still shrink as walls get closer?
+    - The classic shorter-wall argument still holds with width j - i - 1.
+    - "Two pointers from the ends; record (hi - lo - 1) * min(h[lo], h[hi]); move the shorter wall."
+  followups:
+    - question: "Does the two-pointer proof still work with the new width? Why?"
+      key_points: ["Width j - i - 1 still decreases as j moves left", "The shorter wall still caps the level", "So discarding it is still safe"]
+    - question: "What happens with exactly two walls?"
+      key_points: ["Zero cells between them", "Answer 0"]
+    - question: "How would you return the pair of walls, not just the amount?"
+      key_points: ["Track indices when best improves", "Define a tie rule if several pairs tie"]
+    - question: "How is this different from trapping rain water over every cell?"
+      key_points: ["That problem sums water above each cell", "It uses left and right maximums", "Here only one pair forms the tank"]
+
+- key: widest-container--level-cap
+  base_slug: widest-container
+  source: session
+  twist_type: constraint
+  twist_summary: The water level can never go above a fixed cap c.
+  title: Tank with a lid
+  difficulty: medium
+  statement: |
+    h[i] is the height of a wall at position i. A pair i < j would hold (j - i) * min(h[i], h[j]) units of water,
+    but the tank has a lid at height c, so the water level is at most c: the pair holds
+    (j - i) * min(h[i], h[j], c). Return the most water any pair holds.
+  constraints:
+    - "2 ≤ n ≤ 10^5"
+    - "0 ≤ h[i] ≤ 10^4"
+    - "0 ≤ c ≤ 10^4"
+  signature: {name: max_water_capped, params: [{name: h, type: "int[]"}, {name: c, type: int}], returns: long}
+  examples:
+    - args: {h: [2, 8, 7, 1, 8], c: 5}
+      output: 15
+      explanation: "Walls 1 and 4: width 3, level min(8, 8, 5) = 5."
+    - args: {h: [6, 1, 6], c: 10}
+      output: 12
+  approach: |
+    Two pointers from both ends. Record (hi - lo) * min(h[lo], h[hi], c), then move the pointer at the shorter wall
+    (by h). For the shorter wall, any closer partner gives a narrower tank with a level of at most
+    min(shorter, c), so it can be discarded. Optional early exit: once both ends are at least c tall, no narrower
+    pair can do better.
+  reference_solution: |
+    def max_water_capped(h, c):
+        lo, hi = 0, len(h) - 1
+        best = 0
+        while lo < hi:
+            best = max(best, (hi - lo) * min(h[lo], h[hi], c))
+            if h[lo] <= h[hi]:
+                lo += 1
+            else:
+                hi -= 1
+        return best
+  brute_force: |
+    def max_water_capped(h, c):
+        best = 0
+        for i in range(len(h)):
+            for j in range(i + 1, len(h)):
+                best = max(best, (j - i) * min(h[i], h[j], c))
+        return best
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            return {"h": [rng.randint(0, 10**4) for _ in range(10**5)], "c": rng.randint(0, 10**4)}
+        n = rng.randint(2, 8 if size == "small" else 30)
+        return {"h": [rng.randint(0, 9) for _ in range(n)], "c": rng.randint(0, 10)}
+  input_validator: |
+    def valid(h, c):
+        return 2 <= len(h) <= 10**5 and 0 <= c <= 10**4 and all(0 <= x <= 10**4 for x in h)
+  tricky_inputs:
+    - {args: {h: [5, 5], c: 0}, why_tricky: "Lid at 0: nothing can be held"}
+    - {args: {h: [1, 9, 9, 1], c: 3}, why_tricky: "Cap makes the wide short pair (3) lose to the tall pair (3 also) - tie"}
+    - {args: {h: [3, 3, 3], c: 100}, why_tricky: Cap above every wall changes nothing}
+    - {args: {h: [0, 7, 0, 7, 0], c: 7}, why_tricky: Zeros at the ends}
+    - {args: {h: [4, 1, 1, 1, 4], c: 2}, why_tricky: "The outer pair is capped but still the widest"}
+    - {args: {h: [10000, 10000], c: 10000}, why_tricky: Largest values}
+  optimal_time: O(n)
+  optimal_space: O(1)
+  hints:
+    - The level is now min of three things. Which wall still limits the pair?
+    - The shorter wall can't do better with a closer partner, even with the cap.
+    - "Two pointers from both ends; use min(h[lo], h[hi], c); move the shorter wall."
+  followups:
+    - question: "Why does the cap not break the shorter-wall argument?"
+      key_points: ["A closer partner gives a narrower tank", "Its level is at most min(shorter wall, c)", "So it can't beat the current pair"]
+    - question: "Can you stop early once both walls are at least c tall?"
+      key_points: ["The level is already c", "Every remaining pair is narrower with level at most c", "So you can return immediately"]
+    - question: "What if every wall had its own maximum level instead of one cap?"
+      key_points: ["Replace h[i] with min(h[i], cap[i]) first", "Then the same two pointers work"]
+    - question: "What's the complexity, and can it be better?"
+      key_points: ["O(n) time, O(1) space", "Each step discards one wall", "You must read every height, so O(n) is optimal"]

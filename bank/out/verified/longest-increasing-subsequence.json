@@ -1,0 +1,568 @@
+[
+  {
+    "candidate": {
+      "key": "longest-increasing-subsequence--non-decreasing",
+      "base_slug": "longest-increasing-subsequence",
+      "twist_type": "condition",
+      "twist_summary": "Equal neighbours are allowed (non-decreasing instead of strictly increasing).",
+      "title": "Longest non-falling subsequence",
+      "difficulty": "medium",
+      "statement": "a[i] is a runner's finishing time in race i. Find the longest sequence of races (in their original order, not\nnecessarily consecutive) in which the times never go down; equal times are fine. Return its length.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "-10^9 ≤ a[i] ≤ 10^9"
+      ],
+      "signature": {
+        "name": "longest_non_decreasing",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              3,
+              1,
+              2,
+              2,
+              5,
+              1
+            ]
+          },
+          "output": 4,
+          "explanation": "1, 2, 2, 5."
+        },
+        {
+          "args": {
+            "a": [
+              4,
+              4,
+              4
+            ]
+          },
+          "output": 3,
+          "explanation": null
+        }
+      ],
+      "approach": "Patience sorting: tails[L] = smallest possible last value of a non-decreasing subsequence of length L + 1. For each\nx, find the first tail strictly greater than x (bisect_right) and replace it, or append x if none. The answer is\nlen(tails). O(n log n).\n",
+      "reference_solution": "from bisect import bisect_right\n\ndef longest_non_decreasing(a):\n    tails = []\n    for x in a:\n        i = bisect_right(tails, x)\n        if i == len(tails):\n            tails.append(x)\n        else:\n            tails[i] = x\n    return len(tails)\n",
+      "brute_force": "def longest_non_decreasing(a):\n    n = len(a)\n    best = [1] * n\n    for i in range(n):\n        for j in range(i):\n            if a[j] <= a[i]:\n                best[i] = max(best[i], best[j] + 1)\n    return max(best)\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        return {\"a\": [rng.randint(-10**9, 10**9) for _ in range(10**5)]}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    return {\"a\": [rng.randint(-3, 3) for _ in range(n)]}\n",
+      "input_validator": "def valid(a):\n    return 1 <= len(a) <= 10**5 and all(-10**9 <= x <= 10**9 for x in a)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              8
+            ]
+          },
+          "why_tricky": "Single race"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              2,
+              2
+            ]
+          },
+          "why_tricky": "All equal: whole list (strict LIS would say 1)"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              4,
+              3,
+              2
+            ]
+          },
+          "why_tricky": "Strictly falling: 1"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              3,
+              2,
+              2,
+              3
+            ]
+          },
+          "why_tricky": "Equal values replace tails at the right spot"
+        },
+        {
+          "args": {
+            "a": [
+              -1,
+              -1,
+              0,
+              -1,
+              0
+            ]
+          },
+          "why_tricky": "Negatives with repeats"
+        },
+        {
+          "args": {
+            "a": [
+              1000000000,
+              -1000000000,
+              1000000000
+            ]
+          },
+          "why_tricky": "Extreme values"
+        }
+      ],
+      "optimal_time": "O(n log n)",
+      "optimal_space": "O(n)",
+      "hints": [
+        "The O(n^2) DP works with <= instead of <. Can you speed it up?",
+        "Keep, for each length, the smallest possible last value; that list stays sorted.",
+        "Use bisect_right (first tail > x) instead of bisect_left, so equal values extend instead of replace."
+      ],
+      "followups": [
+        {
+          "question": "Why bisect_right here and bisect_left for strictly increasing?",
+          "key_points": [
+            "Equal values may follow each other here",
+            "bisect_right lets x extend past equal tails",
+            "bisect_left would replace an equal tail"
+          ]
+        },
+        {
+          "question": "Is tails itself a valid subsequence?",
+          "key_points": [
+            "No, in general",
+            "Only its length is meaningful"
+          ]
+        },
+        {
+          "question": "How would you rebuild one longest subsequence?",
+          "key_points": [
+            "Store the index at each tail position and a parent pointer",
+            "Follow parents from the last tail"
+          ]
+        },
+        {
+          "question": "What's the minimum number of non-decreasing sequences that cover the array?",
+          "key_points": [
+            "Equals the length of the longest strictly decreasing subsequence (Dilworth)",
+            "Patience piles"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 113.3,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        4,
+        1,
+        4,
+        4,
+        2
+      ],
+      "example_outputs": [
+        4,
+        3
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  },
+  {
+    "candidate": {
+      "key": "longest-increasing-subsequence--count",
+      "base_slug": "longest-increasing-subsequence",
+      "twist_type": "output",
+      "twist_summary": "Count how many longest increasing subsequences exist.",
+      "title": "How many longest climbs?",
+      "difficulty": "medium",
+      "statement": "Return the number of strictly increasing subsequences of a that have the maximum possible length. Subsequences\nare told apart by their positions, so equal values at different positions give different subsequences.\n",
+      "constraints": [
+        "1 ≤ n ≤ 2000",
+        "-10^6 ≤ a[i] ≤ 10^6",
+        "the answer fits in a signed 64-bit integer"
+      ],
+      "signature": {
+        "name": "count_longest",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          }
+        ],
+        "returns": "long"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              1,
+              3,
+              5,
+              4,
+              7
+            ]
+          },
+          "output": 2,
+          "explanation": "1, 3, 5, 7 and 1, 3, 4, 7."
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              2
+            ]
+          },
+          "output": 3,
+          "explanation": "The longest length is 1, and there are three single elements."
+        }
+      ],
+      "approach": "O(n^2) DP: length[i] and count[i] for the longest increasing subsequence ending at i. For each j < i with\na[j] < a[i]: if length[j] + 1 > length[i], set length[i] = length[j] + 1 and count[i] = count[j]; if equal, add\ncount[j]. The answer sums count[i] over i with the maximum length.\n",
+      "reference_solution": "def count_longest(a):\n    n = len(a)\n    length = [1] * n\n    count = [1] * n\n    for i in range(n):\n        ai = a[i]\n        for j in range(i):\n            if a[j] < ai:\n                if length[j] + 1 > length[i]:\n                    length[i] = length[j] + 1\n                    count[i] = count[j]\n                elif length[j] + 1 == length[i]:\n                    count[i] += count[j]\n    best = max(length)\n    return sum(c for l, c in zip(length, count) if l == best)\n",
+      "brute_force": "def count_longest(a):\n    n = len(a)\n    best_len, best_count = 0, 0\n    for mask in range(1, 1 << n):\n        idx = [i for i in range(n) if mask >> i & 1]\n        if all(a[idx[k]] < a[idx[k + 1]] for k in range(len(idx) - 1)):\n            if len(idx) > best_len:\n                best_len, best_count = len(idx), 1\n            elif len(idx) == best_len:\n                best_count += 1\n    return best_count\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        return {\"a\": [rng.randint(-10**6, 10**6) for _ in range(2000)]}\n    n = rng.randint(1, 8 if size == \"small\" else 14)\n    return {\"a\": [rng.randint(-3, 3) for _ in range(n)]}\n",
+      "input_validator": "def valid(a):\n    return 1 <= len(a) <= 2000 and all(-10**6 <= x <= 10**6 for x in a)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              5
+            ]
+          },
+          "why_tricky": "Single element"
+        },
+        {
+          "args": {
+            "a": [
+              3,
+              3,
+              3,
+              3
+            ]
+          },
+          "why_tricky": "All equal: length 1, count n"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "why_tricky": "Strictly increasing: exactly 1"
+        },
+        {
+          "args": {
+            "a": [
+              4,
+              3,
+              2,
+              1
+            ]
+          },
+          "why_tricky": "Strictly decreasing: n subsequences of length 1"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              2,
+              3
+            ]
+          },
+          "why_tricky": "Two paths through the equal 2s"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              1,
+              4,
+              3,
+              6,
+              5
+            ]
+          },
+          "why_tricky": "Choices at every step: 2^3 = 8"
+        }
+      ],
+      "optimal_time": "O(n^2)",
+      "optimal_space": "O(n)",
+      "hints": [
+        "Start from the O(n^2) LIS DP. What extra number per index would help?",
+        "Alongside the best length ending at i, keep how many subsequences achieve it.",
+        "When a longer length appears, reset the count; when an equal length appears, add."
+      ],
+      "followups": [
+        {
+          "question": "Why reset the count when a longer length is found?",
+          "key_points": [
+            "Shorter subsequences no longer matter for i",
+            "Only the best length's ways count"
+          ]
+        },
+        {
+          "question": "Can this be done faster than O(n^2)?",
+          "key_points": [
+            "Yes, O(n log n) with a Fenwick or segment tree over values",
+            "Each node stores (best length, count)"
+          ]
+        },
+        {
+          "question": "Could the count overflow?",
+          "key_points": [
+            "It can grow exponentially, about 2^(n/2)",
+            "The constraints promise it fits in 64 bits",
+            "Otherwise use modulo or big integers"
+          ]
+        },
+        {
+          "question": "How do equal values affect the answer?",
+          "key_points": [
+            "Strict increase means equal values can't both be in one subsequence",
+            "But each gives a different subsequence by position"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 173.4,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        4,
+        1,
+        4,
+        2,
+        8
+      ],
+      "example_outputs": [
+        2,
+        3
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  },
+  {
+    "candidate": {
+      "key": "longest-increasing-subsequence--bounded-step",
+      "base_slug": "longest-increasing-subsequence",
+      "twist_type": "constraint",
+      "twist_summary": "Each step up may be at most d.",
+      "title": "Gentle climb",
+      "difficulty": "medium",
+      "statement": "a[i] is the altitude of checkpoint i along a trail. Choose checkpoints in their original order so that each\nchosen altitude is strictly higher than the previous one, but by at most d. Return the largest number of\ncheckpoints you can choose.\n",
+      "constraints": [
+        "1 ≤ n ≤ 1000",
+        "-10^6 ≤ a[i] ≤ 10^6",
+        "1 ≤ d ≤ 10^6"
+      ],
+      "signature": {
+        "name": "gentle_climb",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "d",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              1,
+              5,
+              2,
+              3,
+              9,
+              4
+            ],
+            "d": 2
+          },
+          "output": 4,
+          "explanation": "1, 2, 3, 4 (5 and 9 are too steep after 3)."
+        },
+        {
+          "args": {
+            "a": [
+              10,
+              1
+            ],
+            "d": 3
+          },
+          "output": 1,
+          "explanation": null
+        }
+      ],
+      "approach": "best[i] = longest valid sequence ending at i = 1 + max(best[j]) over j < i with 0 < a[i] - a[j] <= d.\nO(n^2). (A segment tree keyed by value range gives O(n log n), but n ≤ 1000 makes O(n^2) enough.)\n",
+      "reference_solution": "def gentle_climb(a, d):\n    n = len(a)\n    best = [1] * n\n    for i in range(n):\n        ai = a[i]\n        for j in range(i):\n            diff = ai - a[j]\n            if 0 < diff <= d and best[j] + 1 > best[i]:\n                best[i] = best[j] + 1\n    return max(best)\n",
+      "brute_force": "def gentle_climb(a, d):\n    n = len(a)\n    best = 1\n    for mask in range(1, 1 << n):\n        idx = [i for i in range(n) if mask >> i & 1]\n        if all(0 < a[idx[k + 1]] - a[idx[k]] <= d for k in range(len(idx) - 1)):\n            best = max(best, len(idx))\n    return best\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        return {\"a\": [rng.randint(-10**6, 10**6) for _ in range(1000)], \"d\": rng.randint(1, 10**6)}\n    n = rng.randint(1, 8 if size == \"small\" else 14)\n    return {\"a\": [rng.randint(-4, 4) for _ in range(n)], \"d\": rng.randint(1, 4)}\n",
+      "input_validator": "def valid(a, d):\n    return 1 <= len(a) <= 1000 and 1 <= d <= 10**6 and all(-10**6 <= x <= 10**6 for x in a)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              7
+            ],
+            "d": 1
+          },
+          "why_tricky": "Single checkpoint"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              3,
+              5,
+              7
+            ],
+            "d": 1
+          },
+          "why_tricky": "Every step is too steep: 1"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "d": 1
+          },
+          "why_tricky": "Steps of exactly d are allowed"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              2
+            ],
+            "d": 5
+          },
+          "why_tricky": "Equal altitudes don't count as climbing"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              1,
+              2,
+              6,
+              3
+            ],
+            "d": 1
+          },
+          "why_tricky": "The best run skips a too-steep 6"
+        },
+        {
+          "args": {
+            "a": [
+              -1000000,
+              0,
+              1000000
+            ],
+            "d": 1000000
+          },
+          "why_tricky": "Extreme values with the largest d"
+        }
+      ],
+      "optimal_time": "O(n^2), or O(n log n) with a segment tree over values",
+      "optimal_space": "O(n)",
+      "hints": [
+        "Start from the classic O(n^2) LIS DP. Which earlier checkpoints may come right before i?",
+        "Those with a[i] - d <= a[j] < a[i].",
+        "best[i] = 1 + max(best[j]) over valid j; answer max(best)."
+      ],
+      "followups": [
+        {
+          "question": "Why doesn't the patience-sorting O(n log n) trick work directly?",
+          "key_points": [
+            "The smallest tail for a length may be too far below a[i]",
+            "Needs the best over a value window, not just any smaller value"
+          ]
+        },
+        {
+          "question": "How would you get O(n log n)?",
+          "key_points": [
+            "Compress values",
+            "Segment tree storing max best per value",
+            "Query the range [a[i] - d, a[i] - 1]"
+          ]
+        },
+        {
+          "question": "What if the step had to be at least d instead of at most?",
+          "key_points": [
+            "Query values <= a[i] - d",
+            "A prefix maximum (Fenwick tree) is enough"
+          ]
+        },
+        {
+          "question": "How would you return the checkpoints themselves?",
+          "key_points": [
+            "Keep a parent index for each best[i]",
+            "Walk back from the best end"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 57.2,
+      "failures": [],
+      "tricky_expected": [
+        1,
+        1,
+        4,
+        1,
+        3,
+        3
+      ],
+      "example_outputs": [
+        4,
+        1
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  }
+]

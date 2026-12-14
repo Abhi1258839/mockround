@@ -1,0 +1,573 @@
+[
+  {
+    "candidate": {
+      "key": "first-occurrence--count",
+      "base_slug": "first-occurrence",
+      "twist_type": "output",
+      "twist_summary": "Return how many times x appears, in O(log n).",
+      "title": "How many copies in a sorted list?",
+      "difficulty": "easy",
+      "statement": "A library stores book IDs in a sorted list a (non-decreasing, with duplicates for copies of the same book).\nReturn how many copies of book x the library has. Aim for O(log n).\n",
+      "constraints": [
+        "0 ≤ n ≤ 10^5",
+        "-10^9 ≤ a[i], x ≤ 10^9",
+        "a is sorted in non-decreasing order"
+      ],
+      "signature": {
+        "name": "count_copies",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "x",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              1,
+              3,
+              3,
+              3,
+              8
+            ],
+            "x": 3
+          },
+          "output": 3,
+          "explanation": null
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              3,
+              8
+            ],
+            "x": 5
+          },
+          "output": 0,
+          "explanation": null
+        }
+      ],
+      "approach": "Two binary searches: lower = first index with a[i] >= x, upper = first index with a[i] > x.\nThe answer is upper - lower.\n",
+      "reference_solution": "def count_copies(a, x):\n    def first_at_least(v):\n        lo, hi = 0, len(a)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if a[mid] < v:\n                lo = mid + 1\n            else:\n                hi = mid\n        return lo\n    return first_at_least(x + 1) - first_at_least(x)\n",
+      "brute_force": "def count_copies(a, x):\n    return sum(1 for v in a if v == x)\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        return {\"a\": sorted(rng.randint(-10**9, 10**9) for _ in range(n)), \"x\": rng.randint(-10**9, 10**9)}\n    n = rng.randint(0, 8 if size == \"small\" else 30)\n    return {\"a\": sorted(rng.randint(-3, 3) for _ in range(n)), \"x\": rng.randint(-4, 4)}\n",
+      "input_validator": "def valid(a, x):\n    return (len(a) <= 10**5 and -10**9 <= x <= 10**9 and all(-10**9 <= v <= 10**9 for v in a)\n            and all(a[i] <= a[i + 1] for i in range(len(a) - 1)))\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [],
+            "x": 4
+          },
+          "why_tricky": "Empty list"
+        },
+        {
+          "args": {
+            "a": [
+              4
+            ],
+            "x": 4
+          },
+          "why_tricky": "Single element that matches"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              2,
+              2
+            ],
+            "x": 2
+          },
+          "why_tricky": "Every element matches: both searches hit the ends"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ],
+            "x": 0
+          },
+          "why_tricky": "x smaller than everything"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ],
+            "x": 9
+          },
+          "why_tricky": "x larger than everything"
+        },
+        {
+          "args": {
+            "a": [
+              -5,
+              -5,
+              0,
+              1000000000
+            ],
+            "x": 1000000000
+          },
+          "why_tricky": "x at the largest value: x + 1 must not overflow in C++/Java"
+        }
+      ],
+      "optimal_time": "O(log n)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "Can you find where the block of x starts and where it ends?",
+        "Two binary searches: the first index >= x and the first index > x.",
+        "The count is the difference of those two indices. Write one lower-bound function and reuse it."
+      ],
+      "followups": [
+        {
+          "question": "Why do you search for the first index > x rather than the last index of x?",
+          "key_points": [
+            "Both work",
+            "The half-open form avoids off-by-one errors",
+            "It also works when x is absent"
+          ]
+        },
+        {
+          "question": "Your code uses x + 1. When could that be a problem?",
+          "key_points": [
+            "x = INT_MAX overflows in C++ and Java",
+            "Use an upper-bound search with <= instead"
+          ]
+        },
+        {
+          "question": "Why is a linear scan from the first occurrence not O(log n)?",
+          "key_points": [
+            "The block of x can be n long",
+            "Counting it one by one is O(n)"
+          ]
+        },
+        {
+          "question": "How would you count values in a range [lo, hi]?",
+          "key_points": [
+            "first index > hi minus first index >= lo",
+            "Two binary searches, O(log n)"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 40.4,
+      "failures": [],
+      "tricky_expected": [
+        0,
+        1,
+        4,
+        0,
+        0,
+        1
+      ],
+      "example_outputs": [
+        3,
+        0
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:17:53Z"
+  },
+  {
+    "candidate": {
+      "key": "first-occurrence--descending",
+      "base_slug": "first-occurrence",
+      "twist_type": "input",
+      "twist_summary": "The list is sorted in non-increasing order instead of non-decreasing.",
+      "title": "First position in a falling list",
+      "difficulty": "easy",
+      "statement": "A leaderboard keeps scores in a list a sorted from highest to lowest (non-increasing, ties allowed).\nReturn the first index where score x appears, or -1 if nobody has that score. Aim for O(log n).\n",
+      "constraints": [
+        "0 ≤ n ≤ 10^5",
+        "-10^9 ≤ a[i], x ≤ 10^9",
+        "a is sorted in non-increasing order"
+      ],
+      "signature": {
+        "name": "first_index_desc",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "x",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              90,
+              75,
+              75,
+              60,
+              10
+            ],
+            "x": 75
+          },
+          "output": 1,
+          "explanation": null
+        },
+        {
+          "args": {
+            "a": [
+              90,
+              75,
+              60
+            ],
+            "x": 80
+          },
+          "output": -1,
+          "explanation": null
+        }
+      ],
+      "approach": "Binary search for the first index whose value is <= x (the condition is monotone: false then true in a\nnon-increasing list). If that index is inside the list and a[i] == x, return it; otherwise -1.\n",
+      "reference_solution": "def first_index_desc(a, x):\n    lo, hi = 0, len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] > x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo if lo < len(a) and a[lo] == x else -1\n",
+      "brute_force": "def first_index_desc(a, x):\n    for i, v in enumerate(a):\n        if v == x:\n            return i\n    return -1\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        return {\"a\": sorted((rng.randint(-10**9, 10**9) for _ in range(n)), reverse=True), \"x\": rng.randint(-10**9, 10**9)}\n    n = rng.randint(0, 8 if size == \"small\" else 30)\n    return {\"a\": sorted((rng.randint(-3, 3) for _ in range(n)), reverse=True), \"x\": rng.randint(-4, 4)}\n",
+      "input_validator": "def valid(a, x):\n    return (len(a) <= 10**5 and -10**9 <= x <= 10**9 and all(-10**9 <= v <= 10**9 for v in a)\n            and all(a[i] >= a[i + 1] for i in range(len(a) - 1)))\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [],
+            "x": 1
+          },
+          "why_tricky": "Empty list"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              5,
+              5
+            ],
+            "x": 5
+          },
+          "why_tricky": "All equal: answer 0, not the middle"
+        },
+        {
+          "args": {
+            "a": [
+              9,
+              7,
+              5
+            ],
+            "x": 10
+          },
+          "why_tricky": "Larger than the first element"
+        },
+        {
+          "args": {
+            "a": [
+              9,
+              7,
+              5
+            ],
+            "x": 1
+          },
+          "why_tricky": "Smaller than the last element"
+        },
+        {
+          "args": {
+            "a": [
+              9,
+              7,
+              5
+            ],
+            "x": 5
+          },
+          "why_tricky": "Match at the last index"
+        },
+        {
+          "args": {
+            "a": [
+              3,
+              0,
+              0,
+              -3
+            ],
+            "x": 0
+          },
+          "why_tricky": "Zero with duplicates and negatives"
+        }
+      ],
+      "optimal_time": "O(log n)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "Which comparison flips when the order is reversed?",
+        "In a falling list, 'a[i] <= x' is false for a prefix and true for the rest.",
+        "Binary search for the first index with a[i] <= x, then check it equals x."
+      ],
+      "followups": [
+        {
+          "question": "How do you make one function work for both sort orders?",
+          "key_points": [
+            "Check a[0] versus a[-1] to detect the order",
+            "Pass a comparison function",
+            "Or negate values for descending"
+          ]
+        },
+        {
+          "question": "Why does the loop use lo < hi with hi = len(a)?",
+          "key_points": [
+            "Half-open range",
+            "lo can end at len(a) when x is smaller than all",
+            "No separate empty-list case"
+          ]
+        },
+        {
+          "question": "How would you find the last index of x?",
+          "key_points": [
+            "First index with a[i] < x, minus 1",
+            "Then check it equals x"
+          ]
+        },
+        {
+          "question": "What if you also had to report how many players scored more than x?",
+          "key_points": [
+            "It is the first index with a[i] <= x",
+            "Same binary search"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 74.3,
+      "failures": [],
+      "tricky_expected": [
+        -1,
+        0,
+        -1,
+        -1,
+        2,
+        1
+      ],
+      "example_outputs": [
+        1,
+        -1
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:17:47Z"
+  },
+  {
+    "candidate": {
+      "key": "first-occurrence--closest",
+      "base_slug": "first-occurrence",
+      "twist_type": "condition",
+      "twist_summary": "If x is missing, return the position of the closest value instead of -1.",
+      "title": "Closest available size",
+      "difficulty": "easy",
+      "statement": "A shoe shop keeps the sizes in stock in a sorted list a (non-decreasing, duplicates allowed). A customer asks\nfor size x. Return the index of the first occurrence of the size closest to x. If two sizes are equally\nclose, choose the smaller size.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "-10^9 ≤ a[i], x ≤ 10^9",
+        "a is sorted in non-decreasing order"
+      ],
+      "signature": {
+        "name": "closest_index",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "x",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              3,
+              5,
+              5,
+              9
+            ],
+            "x": 7
+          },
+          "output": 1,
+          "explanation": "5 and 9 are both 2 away; the smaller size 5 wins, first at index 1."
+        },
+        {
+          "args": {
+            "a": [
+              3,
+              5,
+              5,
+              9
+            ],
+            "x": 9
+          },
+          "output": 3,
+          "explanation": null
+        }
+      ],
+      "approach": "Find lo = the first index with a[lo] >= x (lower bound). The closest value is a[lo] or the value just before\nit, a[lo - 1]. Compare distances (prefer the smaller value on a tie). If the winner is a[lo - 1], return the\nfirst index of that value, found with a second lower-bound search.\n",
+      "reference_solution": "def closest_index(a, x):\n    def lower(v):\n        lo, hi = 0, len(a)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if a[mid] < v:\n                lo = mid + 1\n            else:\n                hi = mid\n        return lo\n    i = lower(x)\n    if i == len(a):\n        return lower(a[-1])\n    if i == 0:\n        return 0\n    below, above = a[i - 1], a[i]\n    if x - below <= above - x:\n        return lower(below)\n    return i\n",
+      "brute_force": "def closest_index(a, x):\n    best = None\n    for i, v in enumerate(a):\n        key = (abs(v - x), v)\n        if best is None or key < best[0]:\n            best = (key, i)\n    return best[1]\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        return {\"a\": sorted(rng.randint(-10**9, 10**9) for _ in range(n)), \"x\": rng.randint(-10**9, 10**9)}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    return {\"a\": sorted(rng.randint(-6, 6) for _ in range(n)), \"x\": rng.randint(-8, 8)}\n",
+      "input_validator": "def valid(a, x):\n    return (1 <= len(a) <= 10**5 and -10**9 <= x <= 10**9 and all(-10**9 <= v <= 10**9 for v in a)\n            and all(a[i] <= a[i + 1] for i in range(len(a) - 1)))\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              4
+            ],
+            "x": -100
+          },
+          "why_tricky": "Single element"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              1,
+              1
+            ],
+            "x": 5
+          },
+          "why_tricky": "x above all values: first copy of the last value, index 0"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              4
+            ],
+            "x": 3
+          },
+          "why_tricky": "Exact tie: the smaller size wins"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              6,
+              6
+            ],
+            "x": 4
+          },
+          "why_tricky": "Tie with duplicates: first index of 2 is 0"
+        },
+        {
+          "args": {
+            "a": [
+              -5,
+              0,
+              5
+            ],
+            "x": 0
+          },
+          "why_tricky": "Exact match"
+        },
+        {
+          "args": {
+            "a": [
+              -1000000000,
+              1000000000
+            ],
+            "x": 0
+          },
+          "why_tricky": "Distances of 10^9 on both sides; x - below must not overflow"
+        }
+      ],
+      "optimal_time": "O(log n)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "After a lower-bound search, which two values can be closest to x?",
+        "The closest is either the first value >= x or the value just before it.",
+        "Compare the two distances, prefer the smaller value on a tie, and find the first index of the winner with another lower-bound."
+      ],
+      "followups": [
+        {
+          "question": "Why only two candidates?",
+          "key_points": [
+            "Values before a[i-1] are further below x",
+            "Values after a[i] are further above x",
+            "Sorted order guarantees it"
+          ]
+        },
+        {
+          "question": "What are the edge cases for the lower-bound result?",
+          "key_points": [
+            "i == 0: only a[0] is a candidate",
+            "i == n: only the last value is a candidate"
+          ]
+        },
+        {
+          "question": "How would you return the k closest values?",
+          "key_points": [
+            "Start at the lower bound",
+            "Expand two pointers outward k times",
+            "Or binary search the window start"
+          ]
+        },
+        {
+          "question": "Where could overflow happen in C++ or Java?",
+          "key_points": [
+            "Distances up to 2 * 10^9",
+            "Use long for x - below and above - x"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 35.6,
+      "failures": [],
+      "tricky_expected": [
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      "example_outputs": [
+        1,
+        3
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:17:47Z"
+  }
+]

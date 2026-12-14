@@ -1,0 +1,579 @@
+[
+  {
+    "candidate": {
+      "key": "tree-depth--shortest-leaf",
+      "base_slug": "tree-depth",
+      "twist_type": "output",
+      "twist_summary": "Return the number of nodes on the shortest root-to-leaf path instead of the longest.",
+      "title": "Nearest leaf from the root",
+      "difficulty": "easy",
+      "statement": "A leaf is a node with no children. Return the number of nodes on the shortest path from the root of a binary\ntree down to a leaf. An empty tree returns 0.\n",
+      "constraints": [
+        "0 ≤ number of nodes ≤ 10^5",
+        "-10^9 ≤ node value ≤ 10^9"
+      ],
+      "signature": {
+        "name": "nearest_leaf_depth",
+        "params": [
+          {
+            "name": "root",
+            "type": "TreeNode"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "root": [
+              3,
+              9,
+              20,
+              null,
+              null,
+              15,
+              7
+            ]
+          },
+          "output": 2,
+          "explanation": "9 is a leaf at depth 2."
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              null,
+              2,
+              null,
+              3
+            ]
+          },
+          "output": 3,
+          "explanation": "The root has one child, so it isn't a leaf; the only leaf is 3."
+        }
+      ],
+      "approach": "Breadth-first search level by level; the first node with no children ends the search, and its level is the\nanswer. BFS stops early, avoids deep recursion, and handles nodes with one child correctly (a node with one\nchild is not a leaf).\n",
+      "reference_solution": "from collections import deque\n\ndef nearest_leaf_depth(root):\n    if root is None:\n        return 0\n    queue = deque([(root, 1)])\n    while queue:\n        node, d = queue.popleft()\n        if node.left is None and node.right is None:\n            return d\n        if node.left:\n            queue.append((node.left, d + 1))\n        if node.right:\n            queue.append((node.right, d + 1))\n    return 0\n",
+      "brute_force": "def nearest_leaf_depth(root):\n    if root is None:\n        return 0\n    best = [None]\n    def walk(node, d):\n        if node.left is None and node.right is None:\n            if best[0] is None or d < best[0]:\n                best[0] = d\n            return\n        if node.left:\n            walk(node.left, d + 1)\n        if node.right:\n            walk(node.right, d + 1)\n    walk(root, 1)\n    return best[0]\n",
+      "input_generator": "def gen(rng, size):\n    def tree(n, lo, hi, chain=False):\n        if n == 0:\n            return []\n        out, i, nodes = [rng.randint(lo, hi)], 1, [0]\n        while i < n and nodes:\n            level = []\n            for _ in nodes:\n                for side in range(2):\n                    if i < n and ((not chain and rng.random() < 0.7) or (chain and side == 1)):\n                        out.append(rng.randint(lo, hi)); level.append(i); i += 1\n                    else:\n                        out.append(None)\n            nodes = level\n        while out and out[-1] is None:\n            out.pop()\n        return out\n    if size == \"max\":\n        return {\"root\": tree(10**5, -10**9, 10**9, chain=rng.random() < 0.3)}\n    return {\"root\": tree(rng.randint(0, 7 if size == \"small\" else 30), -9, 9)}\n",
+      "input_validator": "def valid(root):\n    return sum(1 for v in root if v is not None) <= 10**5 and all(v is None or -10**9 <= v <= 10**9 for v in root) and (not root or root[0] is not None)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "root": []
+          },
+          "why_tricky": "Empty tree"
+        },
+        {
+          "args": {
+            "root": [
+              5
+            ]
+          },
+          "why_tricky": "Root alone is a leaf: 1"
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              2
+            ]
+          },
+          "why_tricky": "Root with one child is not a leaf: 2, not 1"
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              2,
+              3,
+              4,
+              null,
+              null,
+              null,
+              5
+            ]
+          },
+          "why_tricky": "Right child 3 is a leaf at depth 2"
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              null,
+              2,
+              null,
+              3,
+              null,
+              4
+            ]
+          },
+          "why_tricky": "A chain: the only leaf is at the bottom"
+        },
+        {
+          "args": {
+            "root": [
+              0,
+              -1,
+              1,
+              -2,
+              -3,
+              2,
+              3
+            ]
+          },
+          "why_tricky": "Perfect tree: every leaf at depth 3"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(width of the tree)",
+      "hints": [
+        "Why is min(depth(left), depth(right)) + 1 wrong for a node with one child?",
+        "A node is a leaf only if both children are missing.",
+        "BFS level by level and return the level of the first leaf you meet."
+      ],
+      "followups": [
+        {
+          "question": "What goes wrong with 1 + min(left, right) recursion?",
+          "key_points": [
+            "A missing child has depth 0",
+            "The min would pick the missing side",
+            "A node with one child isn't a leaf"
+          ]
+        },
+        {
+          "question": "Why is BFS a good fit here?",
+          "key_points": [
+            "It visits nodes in order of depth",
+            "It stops at the first leaf",
+            "No deep recursion on a chain"
+          ]
+        },
+        {
+          "question": "What's the worst case for recursion depth with DFS?",
+          "key_points": [
+            "A chain of n nodes",
+            "Recursion depth n",
+            "Can overflow the stack for 10^5 nodes"
+          ]
+        },
+        {
+          "question": "How would you return the leaf's value too?",
+          "key_points": [
+            "Return the node when you find it",
+            "Define a tie rule, such as leftmost"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 341.5,
+      "failures": [],
+      "tricky_expected": [
+        0,
+        1,
+        2,
+        2,
+        4,
+        3
+      ],
+      "example_outputs": [
+        2,
+        3
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:20:21Z"
+  },
+  {
+    "candidate": {
+      "key": "tree-depth--longest-path",
+      "base_slug": "tree-depth",
+      "twist_type": "condition",
+      "twist_summary": "The path may start and end at any nodes, not only go down from the root.",
+      "title": "Longest path in a tree",
+      "difficulty": "medium",
+      "statement": "A path in a binary tree is a sequence of nodes where each pair of neighbours is connected by an edge, and no\nnode repeats. The path doesn't have to pass through the root. Return the number of edges on the longest path.\nAn empty tree or a single node returns 0.\n",
+      "constraints": [
+        "0 ≤ number of nodes ≤ 10^5",
+        "-10^9 ≤ node value ≤ 10^9"
+      ],
+      "signature": {
+        "name": "longest_path",
+        "params": [
+          {
+            "name": "root",
+            "type": "TreeNode"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "root": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "output": 3,
+          "explanation": "4 - 2 - 1 - 3 (or 5 - 2 - 1 - 3)."
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              2,
+              null,
+              3,
+              4,
+              5,
+              null,
+              null,
+              6
+            ]
+          },
+          "output": 4,
+          "explanation": "5 - 3 - 2 - 4 - 6 doesn't use the root."
+        }
+      ],
+      "approach": "Compute heights bottom-up (post-order). At each node, the longest path that turns at that node has\nheight(left) + height(right) edges, where height counts nodes. Keep the maximum. Use an explicit stack to avoid\nrecursion limits on deep trees. O(n).\n",
+      "reference_solution": "def longest_path(root):\n    if root is None:\n        return 0\n    best = 0\n    height = {}\n    stack = [(root, False)]\n    while stack:\n        node, done = stack.pop()\n        if node is None:\n            continue\n        if done:\n            hl = height.get(id(node.left), 0) if node.left else 0\n            hr = height.get(id(node.right), 0) if node.right else 0\n            best = max(best, hl + hr)\n            height[id(node)] = 1 + max(hl, hr)\n        else:\n            stack.append((node, True))\n            stack.append((node.left, False))\n            stack.append((node.right, False))\n    return best\n",
+      "brute_force": "def longest_path(root):\n    # Build an undirected graph and BFS from every node.\n    adj = {}\n    order = []\n    def add(node):\n        if node is None:\n            return\n        order.append(node)\n        adj.setdefault(id(node), [])\n        for ch in (node.left, node.right):\n            if ch is not None:\n                adj.setdefault(id(ch), [])\n                adj[id(node)].append(id(ch))\n                adj[id(ch)].append(id(node))\n                add(ch)\n    add(root)\n    best = 0\n    for start in order:\n        dist = {id(start): 0}\n        frontier = [id(start)]\n        while frontier:\n            nxt = []\n            for u in frontier:\n                for v in adj[u]:\n                    if v not in dist:\n                        dist[v] = dist[u] + 1\n                        nxt.append(v)\n            frontier = nxt\n        best = max(best, max(dist.values()))\n    return best\n",
+      "input_generator": "def gen(rng, size):\n    def tree(n, lo, hi, chain=False):\n        if n == 0:\n            return []\n        out, i, nodes = [rng.randint(lo, hi)], 1, [0]\n        while i < n and nodes:\n            level = []\n            for _ in nodes:\n                for side in range(2):\n                    if i < n and ((not chain and rng.random() < 0.7) or (chain and side == 0)):\n                        out.append(rng.randint(lo, hi)); level.append(i); i += 1\n                    else:\n                        out.append(None)\n            nodes = level\n        while out and out[-1] is None:\n            out.pop()\n        return out\n    if size == \"max\":\n        return {\"root\": tree(10**5, -10**9, 10**9, chain=rng.random() < 0.3)}\n    return {\"root\": tree(rng.randint(0, 7 if size == \"small\" else 25), -9, 9)}\n",
+      "input_validator": "def valid(root):\n    return sum(1 for v in root if v is not None) <= 10**5 and all(v is None or -10**9 <= v <= 10**9 for v in root) and (not root or root[0] is not None)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "root": []
+          },
+          "why_tricky": "Empty tree"
+        },
+        {
+          "args": {
+            "root": [
+              1
+            ]
+          },
+          "why_tricky": "Single node: 0 edges"
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              2
+            ]
+          },
+          "why_tricky": "Two nodes: 1 edge"
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              2,
+              null,
+              3,
+              null,
+              4
+            ]
+          },
+          "why_tricky": "A chain: the path is the chain itself"
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              null,
+              null,
+              6,
+              null,
+              null,
+              7
+            ]
+          },
+          "why_tricky": "Longest path stays in the left subtree"
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              2,
+              3
+            ]
+          },
+          "why_tricky": "Path through the root: 2 edges"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(h) for the stack and heights",
+      "hints": [
+        "Every path has one highest node where it turns. What is the longest path that turns at a given node?",
+        "It goes down the deepest branch on the left and the deepest on the right.",
+        "Compute heights in post-order; at each node update best with height(left) + height(right)."
+      ],
+      "followups": [
+        {
+          "question": "Why is this O(n) and not O(n^2)?",
+          "key_points": [
+            "Each height is computed once, bottom-up",
+            "Recomputing heights at every node would be O(n^2)"
+          ]
+        },
+        {
+          "question": "Why might the recursive version fail for 10^5 nodes, and how do you fix it?",
+          "key_points": [
+            "A chain makes recursion depth n",
+            "Python's recursion limit or the C++ stack",
+            "Use an explicit stack"
+          ]
+        },
+        {
+          "question": "How would you return the number of nodes instead of edges?",
+          "key_points": [
+            "Add 1",
+            "Careful with the empty tree"
+          ]
+        },
+        {
+          "question": "How would you find the longest path in a general tree (any number of children)?",
+          "key_points": [
+            "Keep the two largest child heights",
+            "Or BFS twice from any node, then from the farthest"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 362.0,
+      "failures": [],
+      "tricky_expected": [
+        0,
+        0,
+        1,
+        3,
+        4,
+        2
+      ],
+      "example_outputs": [
+        3,
+        4
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:20:21Z"
+  },
+  {
+    "candidate": {
+      "key": "tree-depth--under-cap",
+      "base_slug": "tree-depth",
+      "twist_type": "constraint",
+      "twist_summary": "Only nodes with value at most cap may be used on the downward path from the root.",
+      "title": "Deepest safe path from the root",
+      "difficulty": "easy",
+      "statement": "Each node of a binary tree holds a danger level. Starting at the root you may walk down to a child, but only\nthrough nodes whose danger level is at most cap (the root too). You may stop at any node. Return the largest\nnumber of nodes on such a walk, or 0 if the root itself is too dangerous or the tree is empty.\n",
+      "constraints": [
+        "0 ≤ number of nodes ≤ 10^5",
+        "-10^9 ≤ node value, cap ≤ 10^9"
+      ],
+      "signature": {
+        "name": "safe_depth",
+        "params": [
+          {
+            "name": "root",
+            "type": "TreeNode"
+          },
+          {
+            "name": "cap",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "root": [
+              2,
+              5,
+              1,
+              1,
+              null,
+              3,
+              0
+            ],
+            "cap": 2
+          },
+          "output": 3,
+          "explanation": "2 -> 1 -> 0. The left child 5 is too dangerous, so its subtree can't be reached."
+        },
+        {
+          "args": {
+            "root": [
+              9,
+              1,
+              1
+            ],
+            "cap": 5
+          },
+          "output": 0,
+          "explanation": null
+        }
+      ],
+      "approach": "BFS (or DFS) from the root that only enters nodes with value <= cap, tracking the level. The deepest level\nreached is the answer. Unsafe nodes cut off their whole subtree.\n",
+      "reference_solution": "from collections import deque\n\ndef safe_depth(root, cap):\n    if root is None or root.val > cap:\n        return 0\n    best = 0\n    queue = deque([(root, 1)])\n    while queue:\n        node, d = queue.popleft()\n        best = max(best, d)\n        for ch in (node.left, node.right):\n            if ch is not None and ch.val <= cap:\n                queue.append((ch, d + 1))\n    return best\n",
+      "brute_force": "def safe_depth(root, cap):\n    def walk(node):\n        if node is None or node.val > cap:\n            return 0\n        return 1 + max(walk(node.left), walk(node.right))\n    return walk(root)\n",
+      "input_generator": "def gen(rng, size):\n    def tree(n, lo, hi, chain=False):\n        if n == 0:\n            return []\n        out, i, nodes = [rng.randint(lo, hi)], 1, [0]\n        while i < n and nodes:\n            level = []\n            for _ in nodes:\n                for side in range(2):\n                    if i < n and ((not chain and rng.random() < 0.7) or (chain and side == 1)):\n                        out.append(rng.randint(lo, hi)); level.append(i); i += 1\n                    else:\n                        out.append(None)\n            nodes = level\n        while out and out[-1] is None:\n            out.pop()\n        return out\n    if size == \"max\":\n        return {\"root\": tree(10**5, 0, 10, chain=rng.random() < 0.3), \"cap\": 9}\n    return {\"root\": tree(rng.randint(0, 7 if size == \"small\" else 25), 0, 6), \"cap\": rng.randint(-1, 6)}\n",
+      "input_validator": "def valid(root, cap):\n    return (sum(1 for v in root if v is not None) <= 10**5 and -10**9 <= cap <= 10**9\n            and all(v is None or -10**9 <= v <= 10**9 for v in root) and (not root or root[0] is not None))\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "root": [],
+            "cap": 5
+          },
+          "why_tricky": "Empty tree"
+        },
+        {
+          "args": {
+            "root": [
+              6
+            ],
+            "cap": 5
+          },
+          "why_tricky": "Root above the cap: 0"
+        },
+        {
+          "args": {
+            "root": [
+              5
+            ],
+            "cap": 5
+          },
+          "why_tricky": "Equal to the cap is allowed"
+        },
+        {
+          "args": {
+            "root": [
+              1,
+              9,
+              2,
+              1,
+              1,
+              null,
+              3
+            ],
+            "cap": 4
+          },
+          "why_tricky": "Deep safe nodes under an unsafe one don't count"
+        },
+        {
+          "args": {
+            "root": [
+              -3,
+              -5,
+              4,
+              -1
+            ],
+            "cap": 0
+          },
+          "why_tricky": "Negative values and cap 0"
+        },
+        {
+          "args": {
+            "root": [
+              0,
+              null,
+              0,
+              null,
+              0,
+              null,
+              0
+            ],
+            "cap": 0
+          },
+          "why_tricky": "A chain that is entirely safe"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(width) for BFS",
+      "hints": [
+        "What happens to the subtree under an unsafe node?",
+        "Treat unsafe nodes as if they weren't there and compute the height of what's left.",
+        "BFS from the root that only enqueues children with value <= cap; return the deepest level reached."
+      ],
+      "followups": [
+        {
+          "question": "Why can't you just compute the height and subtract something?",
+          "key_points": [
+            "Unsafe nodes cut off entire subtrees",
+            "Which ones depends on the cap"
+          ]
+        },
+        {
+          "question": "What's the difference between this and requiring the walk to end at a leaf?",
+          "key_points": [
+            "Here you may stop anywhere",
+            "Ending at a leaf would exclude walks blocked by unsafe children"
+          ]
+        },
+        {
+          "question": "Recursive DFS or BFS for 10^5 nodes, and why?",
+          "key_points": [
+            "A chain makes recursion depth 10^5",
+            "BFS or an explicit stack avoids stack overflow"
+          ]
+        },
+        {
+          "question": "How would you answer many different caps quickly?",
+          "key_points": [
+            "For each node, the max value on its root path",
+            "Answer = deepest node whose path max <= cap",
+            "Sort nodes by path max and take prefix maximums of depth"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 271.2,
+      "failures": [],
+      "tricky_expected": [
+        0,
+        0,
+        1,
+        3,
+        3,
+        4
+      ],
+      "example_outputs": [
+        3,
+        0
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:20:21Z"
+  }
+]

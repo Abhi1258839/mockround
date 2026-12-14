@@ -1,0 +1,883 @@
+[
+  {
+    "candidate": {
+      "key": "merge-intervals--free-gaps",
+      "base_slug": "merge-intervals",
+      "twist_type": "output",
+      "twist_summary": "Return the gaps between the merged intervals instead of the merged intervals.",
+      "title": "Free slots between meetings",
+      "difficulty": "medium",
+      "statement": "Each meeting is [start, end] with start < end, in minutes. Meetings may overlap or touch. Return the free gaps\nstrictly between the first start and the last end: the intervals [a, b] with a < b where no meeting is running,\nsorted by start.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "0 ≤ start < end ≤ 10^9"
+      ],
+      "signature": {
+        "name": "free_gaps",
+        "params": [
+          {
+            "name": "intervals",
+            "type": "int[][]"
+          }
+        ],
+        "returns": "int[][]"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                3
+              ],
+              [
+                6,
+                7
+              ],
+              [
+                2,
+                4
+              ]
+            ]
+          },
+          "output": [
+            [
+              4,
+              6
+            ]
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                2
+              ],
+              [
+                2,
+                5
+              ]
+            ]
+          },
+          "output": [],
+          "explanation": "Touching meetings leave no gap."
+        }
+      ],
+      "approach": "Sort by start. Sweep with the current merged end; when the next start is greater than that end, [end, start] is a\ngap. Otherwise extend end = max(end, next end). O(n log n).\n",
+      "reference_solution": "def free_gaps(intervals):\n    items = sorted(intervals)\n    out = []\n    end = items[0][1]\n    for s, e in items[1:]:\n        if s > end:\n            out.append([end, s])\n            end = e\n        else:\n            end = max(end, e)\n    return out\n",
+      "brute_force": "def free_gaps(intervals):\n    # Split the timeline at every endpoint; an elementary piece is free if no meeting covers it.\n    points = sorted({x for iv in intervals for x in iv})\n    out = []\n    for lo, hi in zip(points, points[1:]):\n        if not any(s <= lo and hi <= e for s, e in intervals):\n            if out and out[-1][1] == lo:\n                out[-1][1] = hi\n            else:\n                out.append([lo, hi])\n    return out\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        out = []\n        for _ in range(10**5):\n            s = rng.randint(0, 10**9 - 1)\n            out.append([s, min(10**9, s + rng.randint(1, 10**4))])\n        return {\"intervals\": out}\n    out = []\n    for _ in range(rng.randint(1, 6 if size == \"small\" else 15)):\n        s = rng.randint(0, 20)\n        out.append([s, s + rng.randint(1, 5)])\n    return {\"intervals\": out}\n",
+      "input_validator": "def valid(intervals):\n    return 1 <= len(intervals) <= 10**5 and all(len(iv) == 2 and 0 <= iv[0] < iv[1] <= 10**9 for iv in intervals)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "intervals": [
+              [
+                3,
+                8
+              ]
+            ]
+          },
+          "why_tricky": "One meeting: no gaps"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                2
+              ],
+              [
+                2,
+                3
+              ],
+              [
+                3,
+                4
+              ]
+            ]
+          },
+          "why_tricky": "Chain of touching meetings: no gaps"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                5,
+                6
+              ],
+              [
+                1,
+                2
+              ]
+            ]
+          },
+          "why_tricky": "Unsorted input"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                10
+              ],
+              [
+                2,
+                3
+              ],
+              [
+                12,
+                13
+              ]
+            ]
+          },
+          "why_tricky": "A nested meeting must not shrink the end"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                2
+              ],
+              [
+                1,
+                2
+              ],
+              [
+                4,
+                5
+              ]
+            ]
+          },
+          "why_tricky": "Duplicate meetings"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                0,
+                1
+              ],
+              [
+                999999999,
+                1000000000
+              ]
+            ]
+          },
+          "why_tricky": "Huge gap at the extremes"
+        }
+      ],
+      "optimal_time": "O(n log n)",
+      "optimal_space": "O(n) for sorting",
+      "hints": [
+        "The gaps are what's left between merged intervals. How do you merge?",
+        "Sort by start and keep the end of the current merged block.",
+        "When the next start is after that end, record [end, start]; otherwise extend the end with max."
+      ],
+      "followups": [
+        {
+          "question": "Why take max(end, e) rather than just e?",
+          "key_points": [
+            "A meeting can be nested inside an earlier longer one",
+            "Its end may be earlier"
+          ]
+        },
+        {
+          "question": "How would you find free slots common to several people's calendars?",
+          "key_points": [
+            "Put everyone's meetings into one list",
+            "Merge and take the gaps"
+          ]
+        },
+        {
+          "question": "How would you return only gaps of at least L minutes?",
+          "key_points": [
+            "Filter gaps by b - a >= L",
+            "Same O(n log n) sweep"
+          ]
+        },
+        {
+          "question": "Can you avoid sorting if the times are small integers?",
+          "key_points": [
+            "Difference array or counting sort over time",
+            "O(n + range)"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 917.0,
+      "failures": [],
+      "tricky_expected": [
+        [],
+        [],
+        [
+          [
+            2,
+            5
+          ]
+        ],
+        [
+          [
+            10,
+            12
+          ]
+        ],
+        [
+          [
+            2,
+            4
+          ]
+        ],
+        [
+          [
+            1,
+            999999999
+          ]
+        ]
+      ],
+      "example_outputs": [
+        [
+          [
+            4,
+            6
+          ]
+        ],
+        []
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:28:16Z"
+  },
+  {
+    "candidate": {
+      "key": "merge-intervals--strict-overlap",
+      "base_slug": "merge-intervals",
+      "twist_type": "condition",
+      "twist_summary": "Intervals that only touch at an end point are not merged.",
+      "title": "Merge only real overlaps",
+      "difficulty": "medium",
+      "statement": "Each booking is [start, end] with start < end. Two bookings overlap only if they share more than a single\ninstant, that is max(start1, start2) < min(end1, end2). Merge bookings that overlap, directly or through a chain\nof overlaps, and return the merged intervals sorted by start. Bookings that only touch (one ends exactly when\nthe other starts) stay separate.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "0 ≤ start < end ≤ 10^9"
+      ],
+      "signature": {
+        "name": "merge_strict",
+        "params": [
+          {
+            "name": "intervals",
+            "type": "int[][]"
+          }
+        ],
+        "returns": "int[][]"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                3
+              ],
+              [
+                3,
+                5
+              ],
+              [
+                4,
+                6
+              ]
+            ]
+          },
+          "output": [
+            [
+              1,
+              3
+            ],
+            [
+              3,
+              6
+            ]
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                4
+              ],
+              [
+                2,
+                3
+              ]
+            ]
+          },
+          "output": [
+            [
+              1,
+              4
+            ]
+          ],
+          "explanation": null
+        }
+      ],
+      "approach": "Sort by start. Sweep keeping the current merged [cs, ce]. If the next start s < ce, they overlap: ce = max(ce, e).\nOtherwise (s >= ce) close the current block and start a new one. The only change from the classic version is <\ninstead of <=. O(n log n).\n",
+      "reference_solution": "def merge_strict(intervals):\n    items = sorted(intervals)\n    out = [list(items[0])]\n    for s, e in items[1:]:\n        if s < out[-1][1]:\n            out[-1][1] = max(out[-1][1], e)\n        else:\n            out.append([s, e])\n    return out\n",
+      "brute_force": "def merge_strict(intervals):\n    n = len(intervals)\n    parent = list(range(n))\n    def find(x):\n        while parent[x] != x:\n            x = parent[x]\n        return x\n    for i in range(n):\n        for j in range(i + 1, n):\n            a, b = intervals[i], intervals[j]\n            if max(a[0], b[0]) < min(a[1], b[1]):\n                parent[find(i)] = find(j)\n    groups = {}\n    for i in range(n):\n        groups.setdefault(find(i), []).append(intervals[i])\n    out = [[min(s for s, _ in g), max(e for _, e in g)] for g in groups.values()]\n    return sorted(out)\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        out = []\n        for _ in range(10**5):\n            s = rng.randint(0, 10**9 - 1)\n            out.append([s, min(10**9, s + rng.randint(1, 10**4))])\n        return {\"intervals\": out}\n    out = []\n    for _ in range(rng.randint(1, 6 if size == \"small\" else 15)):\n        s = rng.randint(0, 15)\n        out.append([s, s + rng.randint(1, 4)])\n    return {\"intervals\": out}\n",
+      "input_validator": "def valid(intervals):\n    return 1 <= len(intervals) <= 10**5 and all(len(iv) == 2 and 0 <= iv[0] < iv[1] <= 10**9 for iv in intervals)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "intervals": [
+              [
+                2,
+                5
+              ]
+            ]
+          },
+          "why_tricky": "Single booking"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                2
+              ],
+              [
+                2,
+                3
+              ]
+            ]
+          },
+          "why_tricky": "Touching only: stay separate"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                5
+              ],
+              [
+                2,
+                3
+              ],
+              [
+                5,
+                6
+              ]
+            ]
+          },
+          "why_tricky": "Nested booking, then one touching the merged end"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                3,
+                4
+              ],
+              [
+                1,
+                2
+              ]
+            ]
+          },
+          "why_tricky": "Unsorted input"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                3
+              ],
+              [
+                1,
+                3
+              ]
+            ]
+          },
+          "why_tricky": "Identical bookings overlap"
+        },
+        {
+          "args": {
+            "intervals": [
+              [
+                1,
+                3
+              ],
+              [
+                2,
+                4
+              ],
+              [
+                4,
+                5
+              ]
+            ]
+          },
+          "why_tricky": "Chain merges, then a touch at the end"
+        }
+      ],
+      "optimal_time": "O(n log n)",
+      "optimal_space": "O(n)",
+      "hints": [
+        "Which single comparison in the classic merge decides whether to merge?",
+        "Touching means the next start equals the current end.",
+        "Merge only when start < current end (strict), not <=."
+      ],
+      "followups": [
+        {
+          "question": "Why is a single sweep after sorting enough to catch chains of overlaps?",
+          "key_points": [
+            "The merged block's end only grows",
+            "Any later interval overlapping something in the block overlaps the block's span"
+          ]
+        },
+        {
+          "question": "Why does start < end matter for this problem?",
+          "key_points": [
+            "A zero-length booking would touch everything inside it",
+            "The overlap rule would get confusing"
+          ]
+        },
+        {
+          "question": "How would you count how many bookings ended up in each merged block?",
+          "key_points": [
+            "Keep a counter per block during the sweep",
+            "Reset it when a new block starts"
+          ]
+        },
+        {
+          "question": "How would you find the maximum number of bookings running at the same instant?",
+          "key_points": [
+            "Sweep over start and end events",
+            "Process ends before starts at the same time (touching doesn't overlap)"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 986.4,
+      "failures": [],
+      "tricky_expected": [
+        [
+          [
+            2,
+            5
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ],
+          [
+            5,
+            6
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            4
+          ]
+        ],
+        [
+          [
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            4
+          ],
+          [
+            4,
+            5
+          ]
+        ]
+      ],
+      "example_outputs": [
+        [
+          [
+            1,
+            3
+          ],
+          [
+            3,
+            6
+          ]
+        ],
+        [
+          [
+            1,
+            4
+          ]
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:57Z"
+  },
+  {
+    "candidate": {
+      "key": "merge-intervals--insert",
+      "base_slug": "merge-intervals",
+      "twist_type": "input",
+      "twist_summary": "The existing intervals are already sorted and disjoint; insert one new interval in O(n).",
+      "title": "Add one booking to a clean calendar",
+      "difficulty": "medium",
+      "statement": "cal is a calendar of disjoint, non-touching intervals [start, end] sorted by start. Insert the interval new_iv,\nmerging it with every interval it overlaps or touches, and return the updated calendar (still sorted, disjoint\nand non-touching). Aim for O(n) without sorting.\n",
+      "constraints": [
+        "0 ≤ len(cal) ≤ 10^5",
+        "0 ≤ start ≤ end ≤ 10^9 for every interval",
+        "for consecutive intervals in cal, cal[i][1] < cal[i+1][0]"
+      ],
+      "signature": {
+        "name": "insert_interval",
+        "params": [
+          {
+            "name": "cal",
+            "type": "int[][]"
+          },
+          {
+            "name": "new_iv",
+            "type": "int[]"
+          }
+        ],
+        "returns": "int[][]"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "cal": [
+              [
+                1,
+                2
+              ],
+              [
+                5,
+                7
+              ],
+              [
+                9,
+                12
+              ]
+            ],
+            "new_iv": [
+              3,
+              9
+            ]
+          },
+          "output": [
+            [
+              1,
+              2
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "cal": [
+              [
+                1,
+                2
+              ],
+              [
+                5,
+                7
+              ]
+            ],
+            "new_iv": [
+              3,
+              4
+            ]
+          },
+          "output": [
+            [
+              1,
+              2
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              5,
+              7
+            ]
+          ],
+          "explanation": null
+        }
+      ],
+      "approach": "Three phases in one pass: copy intervals that end before the new one starts (end < s); merge every interval that\noverlaps or touches (start <= e), widening s and e; append the merged [s, e]; copy the rest. O(n).\n",
+      "reference_solution": "def insert_interval(cal, new_iv):\n    s, e = new_iv\n    out = []\n    i, n = 0, len(cal)\n    while i < n and cal[i][1] < s:\n        out.append(list(cal[i]))\n        i += 1\n    while i < n and cal[i][0] <= e:\n        s = min(s, cal[i][0])\n        e = max(e, cal[i][1])\n        i += 1\n    out.append([s, e])\n    while i < n:\n        out.append(list(cal[i]))\n        i += 1\n    return out\n",
+      "brute_force": "def insert_interval(cal, new_iv):\n    items = sorted([list(x) for x in cal] + [list(new_iv)])\n    out = []\n    for s, e in items:\n        if out and s <= out[-1][1]:\n            out[-1][1] = max(out[-1][1], e)\n        else:\n            out.append([s, e])\n    return out\n",
+      "input_generator": "def gen(rng, size):\n    def calendar(k, span):\n        out, t = [], rng.randint(0, 3)\n        for _ in range(k):\n            s = t + rng.randint(1, 3)\n            e = s + rng.randint(0, span)\n            out.append([s, e])\n            t = e\n        return out\n    if size == \"max\":\n        cal = calendar(10**5, 5000)\n        top = cal[-1][1]\n        s = rng.randint(0, top)\n        return {\"cal\": cal, \"new_iv\": [s, min(10**9, s + rng.randint(0, 10**6))]}\n    cal = calendar(rng.randint(0, 5 if size == \"small\" else 12), 3)\n    s = rng.randint(0, 40)\n    return {\"cal\": cal, \"new_iv\": [s, s + rng.randint(0, 8)]}\n",
+      "input_validator": "def valid(cal, new_iv):\n    if len(cal) > 10**5 or len(new_iv) != 2 or not 0 <= new_iv[0] <= new_iv[1] <= 10**9:\n        return False\n    if any(len(iv) != 2 or not 0 <= iv[0] <= iv[1] <= 10**9 for iv in cal):\n        return False\n    return all(cal[i][1] < cal[i + 1][0] for i in range(len(cal) - 1))\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "cal": [],
+            "new_iv": [
+              2,
+              4
+            ]
+          },
+          "why_tricky": "Empty calendar"
+        },
+        {
+          "args": {
+            "cal": [
+              [
+                5,
+                6
+              ]
+            ],
+            "new_iv": [
+              1,
+              2
+            ]
+          },
+          "why_tricky": "Goes before everything"
+        },
+        {
+          "args": {
+            "cal": [
+              [
+                1,
+                2
+              ]
+            ],
+            "new_iv": [
+              5,
+              6
+            ]
+          },
+          "why_tricky": "Goes after everything"
+        },
+        {
+          "args": {
+            "cal": [
+              [
+                1,
+                2
+              ],
+              [
+                4,
+                5
+              ]
+            ],
+            "new_iv": [
+              2,
+              4
+            ]
+          },
+          "why_tricky": "Touches both neighbours: merges all three"
+        },
+        {
+          "args": {
+            "cal": [
+              [
+                1,
+                10
+              ]
+            ],
+            "new_iv": [
+              3,
+              4
+            ]
+          },
+          "why_tricky": "Inside an existing interval"
+        },
+        {
+          "args": {
+            "cal": [
+              [
+                1,
+                2
+              ],
+              [
+                3,
+                4
+              ],
+              [
+                6,
+                7
+              ]
+            ],
+            "new_iv": [
+              0,
+              100
+            ]
+          },
+          "why_tricky": "Swallows the whole calendar"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(n) for the output",
+      "hints": [
+        "The calendar is already sorted. Which intervals can the new one affect?",
+        "Everything ending before it starts stays; everything starting after it ends stays; the middle merges.",
+        "One pass in three phases: copy the left part, absorb overlapping ones into [s, e], copy the right part."
+      ],
+      "followups": [
+        {
+          "question": "Why is end < s the right test for the left part (and not end <= s)?",
+          "key_points": [
+            "Touching intervals must merge",
+            "end == s touches"
+          ]
+        },
+        {
+          "question": "Can you find the merge range faster than O(n)?",
+          "key_points": [
+            "Binary search for both ends: O(log n)",
+            "But building the output is still O(n) with arrays"
+          ]
+        },
+        {
+          "question": "What data structure makes repeated inserts fast?",
+          "key_points": [
+            "A balanced BST / sorted map keyed by start",
+            "O(log n + merged) per insert"
+          ]
+        },
+        {
+          "question": "How would you remove an interval from the calendar instead?",
+          "key_points": [
+            "Trim or split overlapping intervals",
+            "Same three-phase pass"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 573.3,
+      "failures": [],
+      "tricky_expected": [
+        [
+          [
+            2,
+            4
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ],
+          [
+            5,
+            6
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ],
+          [
+            5,
+            6
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ]
+        ],
+        [
+          [
+            1,
+            10
+          ]
+        ],
+        [
+          [
+            0,
+            100
+          ]
+        ]
+      ],
+      "example_outputs": [
+        [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            12
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            5,
+            7
+          ]
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  }
+]

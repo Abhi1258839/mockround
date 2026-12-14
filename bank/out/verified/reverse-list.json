@@ -1,0 +1,721 @@
+[
+  {
+    "candidate": {
+      "key": "reverse-list--groups-of-k",
+      "base_slug": "reverse-list",
+      "twist_type": "structure",
+      "twist_summary": "Reverse the list in groups of k nodes; a final group shorter than k stays as it is.",
+      "title": "Reverse in blocks of k",
+      "difficulty": "medium",
+      "statement": "Given the head of a singly linked list and an integer k, reverse the nodes in each consecutive block of k\nnodes. If the last block has fewer than k nodes, leave it in its original order. Rearrange the nodes\nthemselves (don't just swap values) and return the new head.\n",
+      "constraints": [
+        "0 ≤ number of nodes ≤ 10^5",
+        "1 ≤ k ≤ 10^5",
+        "-10^9 ≤ node value ≤ 10^9"
+      ],
+      "signature": {
+        "name": "reverse_blocks",
+        "params": [
+          {
+            "name": "head",
+            "type": "ListNode"
+          },
+          {
+            "name": "k",
+            "type": "int"
+          }
+        ],
+        "returns": "ListNode"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "k": 2
+          },
+          "output": [
+            2,
+            1,
+            4,
+            3,
+            5
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "k": 3
+          },
+          "output": [
+            3,
+            2,
+            1,
+            4,
+            5
+          ],
+          "explanation": null
+        }
+      ],
+      "approach": "Use a dummy node before the head and a pointer prev to the node before the current block.\nCheck that k nodes remain (walk k steps); if not, stop. Otherwise reverse those k nodes in place with the usual\nthree-pointer loop, connect prev to the new block head and the old block head (now its tail) to the node after\nthe block, and move prev to that tail. O(n) time, O(1) extra space.\n",
+      "reference_solution": "def reverse_blocks(head, k):\n    dummy = ListNode(0, head)\n    prev = dummy\n    while True:\n        check = prev\n        for _ in range(k):\n            check = check.next\n            if check is None:\n                return dummy.next\n        first = prev.next\n        after = check.next\n        cur, back = first, after\n        for _ in range(k):\n            nxt = cur.next\n            cur.next = back\n            back = cur\n            cur = nxt\n        prev.next = back\n        prev = first\n",
+      "brute_force": "def reverse_blocks(head, k):\n    vals = []\n    while head:\n        vals.append(head.val)\n        head = head.next\n    out = []\n    for i in range(0, len(vals), k):\n        block = vals[i:i + k]\n        out += block[::-1] if len(block) == k else block\n    dummy = ListNode()\n    tail = dummy\n    for v in out:\n        tail.next = ListNode(v)\n        tail = tail.next\n    return dummy.next\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        return {\"head\": [rng.randint(-10**9, 10**9) for _ in range(n)], \"k\": rng.randint(1, 1000)}\n    n = rng.randint(0, 8 if size == \"small\" else 30)\n    return {\"head\": [rng.randint(-9, 9) for _ in range(n)], \"k\": rng.randint(1, max(1, n + 1))}\n",
+      "input_validator": "def valid(head, k):\n    return len(head) <= 10**5 and 1 <= k <= 10**5 and all(-10**9 <= v <= 10**9 for v in head)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "head": [],
+            "k": 3
+          },
+          "why_tricky": "Empty list"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3
+            ],
+            "k": 1
+          },
+          "why_tricky": "k = 1: nothing changes"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3
+            ],
+            "k": 3
+          },
+          "why_tricky": "k = n: the whole list reverses"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2
+            ],
+            "k": 5
+          },
+          "why_tricky": "k > n: nothing changes"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "k": 3
+          },
+          "why_tricky": "Exact multiple of k: no leftover block"
+        },
+        {
+          "args": {
+            "head": [
+              7,
+              7,
+              8,
+              8,
+              9
+            ],
+            "k": 2
+          },
+          "why_tricky": "Duplicate values and a leftover node"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "Before reversing a block, how do you know it is a full block?",
+        "A dummy node and a pointer to the node before the block make reconnecting easy.",
+        "Walk k steps to check, reverse exactly k nodes with prev/cur/next, then link the block's new head and tail and move on."
+      ],
+      "followups": [
+        {
+          "question": "What does the dummy node save you?",
+          "key_points": [
+            "The first block changes the head",
+            "Without it you'd special-case the first block"
+          ]
+        },
+        {
+          "question": "Why is the extra space O(1) while a recursive solution is not?",
+          "key_points": [
+            "Recursion uses one stack frame per block",
+            "That is O(n / k) space",
+            "The loop uses a few pointers"
+          ]
+        },
+        {
+          "question": "How would you reverse the leftover block too?",
+          "key_points": [
+            "Don't stop when fewer than k remain",
+            "Reverse whatever is left"
+          ]
+        },
+        {
+          "question": "How would you test this?",
+          "key_points": [
+            "Empty list, k = 1, k = n, k > n",
+            "Lengths that are and aren't multiples of k",
+            "Compare with reversing slices of a plain list"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 132.7,
+      "failures": [],
+      "tricky_expected": [
+        [],
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          3,
+          2,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          2,
+          1,
+          6,
+          5,
+          4
+        ],
+        [
+          7,
+          7,
+          8,
+          8,
+          9
+        ]
+      ],
+      "example_outputs": [
+        [
+          2,
+          1,
+          4,
+          3,
+          5
+        ],
+        [
+          3,
+          2,
+          1,
+          4,
+          5
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:19:26Z"
+  },
+  {
+    "candidate": {
+      "key": "reverse-list--between",
+      "base_slug": "reverse-list",
+      "twist_type": "constraint",
+      "twist_summary": "Reverse only the nodes from position l to position r.",
+      "title": "Reverse a section of a list",
+      "difficulty": "medium",
+      "statement": "A playlist is a singly linked list of song IDs. Reverse the order of the songs from position l to position r\n(1-based, inclusive) in one pass and return the head of the playlist. Positions outside l..r keep their\nplaces.\n",
+      "constraints": [
+        "1 ≤ number of nodes ≤ 10^5",
+        "1 ≤ l ≤ r ≤ number of nodes",
+        "-10^9 ≤ node value ≤ 10^9"
+      ],
+      "signature": {
+        "name": "reverse_section",
+        "params": [
+          {
+            "name": "head",
+            "type": "ListNode"
+          },
+          {
+            "name": "l",
+            "type": "int"
+          },
+          {
+            "name": "r",
+            "type": "int"
+          }
+        ],
+        "returns": "ListNode"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "head": [
+              10,
+              20,
+              30,
+              40,
+              50
+            ],
+            "l": 2,
+            "r": 4
+          },
+          "output": [
+            10,
+            40,
+            30,
+            20,
+            50
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "head": [
+              5
+            ],
+            "l": 1,
+            "r": 1
+          },
+          "output": [
+            5
+          ],
+          "explanation": null
+        }
+      ],
+      "approach": "Dummy node before head; walk l - 1 steps to reach prev, the node before the section. Let tail = prev.next (it\nbecomes the section's last node). Repeat r - l times: take the node after tail and move it to just after prev\n(head insertion). This reverses the section in one pass with O(1) space.\n",
+      "reference_solution": "def reverse_section(head, l, r):\n    dummy = ListNode(0, head)\n    prev = dummy\n    for _ in range(l - 1):\n        prev = prev.next\n    tail = prev.next\n    for _ in range(r - l):\n        move = tail.next\n        tail.next = move.next\n        move.next = prev.next\n        prev.next = move\n    return dummy.next\n",
+      "brute_force": "def reverse_section(head, l, r):\n    vals = []\n    while head:\n        vals.append(head.val)\n        head = head.next\n    vals[l - 1:r] = vals[l - 1:r][::-1]\n    dummy = ListNode()\n    tail = dummy\n    for v in vals:\n        tail.next = ListNode(v)\n        tail = tail.next\n    return dummy.next\n",
+      "input_generator": "def gen(rng, size):\n    n = 10**5 if size == \"max\" else rng.randint(1, 8 if size == \"small\" else 30)\n    head = [rng.randint(-10**9, 10**9) if size == \"max\" else rng.randint(-9, 9) for _ in range(n)]\n    l = rng.randint(1, n)\n    r = rng.randint(l, n)\n    return {\"head\": head, \"l\": l, \"r\": r}\n",
+      "input_validator": "def valid(head, l, r):\n    return 1 <= len(head) <= 10**5 and 1 <= l <= r <= len(head) and all(-10**9 <= v <= 10**9 for v in head)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "head": [
+              1
+            ],
+            "l": 1,
+            "r": 1
+          },
+          "why_tricky": "Single node"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3
+            ],
+            "l": 2,
+            "r": 2
+          },
+          "why_tricky": "l = r: nothing changes"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "l": 1,
+            "r": 4
+          },
+          "why_tricky": "Whole list: the head changes"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "l": 1,
+            "r": 2
+          },
+          "why_tricky": "Section starts at the head"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "l": 3,
+            "r": 4
+          },
+          "why_tricky": "Section ends at the tail"
+        },
+        {
+          "args": {
+            "head": [
+              5,
+              5,
+              6,
+              6
+            ],
+            "l": 2,
+            "r": 3
+          },
+          "why_tricky": "Duplicate values"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "Which node do you need a pointer to before the section starts?",
+        "A dummy node handles l = 1, when the head itself changes.",
+        "Keep prev (before the section) and tail (first node of the section); r - l times, move tail.next to right after prev."
+      ],
+      "followups": [
+        {
+          "question": "Why does l = 1 need care, and how does the dummy node fix it?",
+          "key_points": [
+            "The head itself is reversed",
+            "There is no real node before it",
+            "The dummy gives one"
+          ]
+        },
+        {
+          "question": "Walk me through the pointer changes for one head insertion.",
+          "key_points": [
+            "move = tail.next",
+            "tail.next = move.next",
+            "move.next = prev.next",
+            "prev.next = move"
+          ]
+        },
+        {
+          "question": "How would you reverse every section given in a list of [l, r] pairs that don't overlap?",
+          "key_points": [
+            "Process them left to right",
+            "Keep walking from the previous section's end",
+            "Still one pass overall"
+          ]
+        },
+        {
+          "question": "What if the list were doubly linked?",
+          "key_points": [
+            "Also update prev pointers",
+            "Same idea, more pointers to fix"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 168.4,
+      "failures": [],
+      "tricky_expected": [
+        [
+          1
+        ],
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          4,
+          3,
+          2,
+          1
+        ],
+        [
+          2,
+          1,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          4,
+          3
+        ],
+        [
+          5,
+          6,
+          5,
+          6
+        ]
+      ],
+      "example_outputs": [
+        [
+          10,
+          40,
+          30,
+          20,
+          50
+        ],
+        [
+          5
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:19:26Z"
+  },
+  {
+    "candidate": {
+      "key": "reverse-list--second-half",
+      "base_slug": "reverse-list",
+      "twist_type": "condition",
+      "twist_summary": "Reverse only the second half of the list.",
+      "title": "Flip the back half",
+      "difficulty": "easy",
+      "statement": "Given the head of a singly linked list with n nodes, reverse the order of its last n // 2 nodes and leave the\nfirst n - n // 2 nodes (which includes the middle node when n is odd) where they are. Return the head.\n",
+      "constraints": [
+        "0 ≤ n ≤ 10^5",
+        "-10^9 ≤ node value ≤ 10^9"
+      ],
+      "signature": {
+        "name": "flip_back_half",
+        "params": [
+          {
+            "name": "head",
+            "type": "ListNode"
+          }
+        ],
+        "returns": "ListNode"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "output": [
+            1,
+            2,
+            3,
+            5,
+            4
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "output": [
+            1,
+            2,
+            4,
+            3
+          ],
+          "explanation": null
+        }
+      ],
+      "approach": "Find the last node of the first half with slow/fast pointers: slow starts at head, fast at head.next, and\nboth move while fast and fast.next exist (slow one step, fast two). Then reverse the list after slow and attach\nit to slow.next. O(n) time, O(1) space.\n",
+      "reference_solution": "def flip_back_half(head):\n    if head is None or head.next is None:\n        return head\n    slow, fast = head, head.next\n    while fast and fast.next:\n        slow = slow.next\n        fast = fast.next.next\n    # slow is now the last node of the front part (the middle node when n is odd)\n    prev, cur = None, slow.next\n    while cur:\n        nxt = cur.next\n        cur.next = prev\n        prev = cur\n        cur = nxt\n    slow.next = prev\n    return head\n",
+      "brute_force": "def flip_back_half(head):\n    vals = []\n    while head:\n        vals.append(head.val)\n        head = head.next\n    n = len(vals)\n    front = n - n // 2\n    vals = vals[:front] + vals[front:][::-1]\n    dummy = ListNode()\n    tail = dummy\n    for v in vals:\n        tail.next = ListNode(v)\n        tail = tail.next\n    return dummy.next\n",
+      "input_generator": "def gen(rng, size):\n    n = 10**5 if size == \"max\" else rng.randint(0, 8 if size == \"small\" else 30)\n    return {\"head\": [rng.randint(-9, 9) for _ in range(n)]}\n",
+      "input_validator": "def valid(head):\n    return len(head) <= 10**5 and all(-10**9 <= v <= 10**9 for v in head)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "head": []
+          },
+          "why_tricky": "Empty list"
+        },
+        {
+          "args": {
+            "head": [
+              8
+            ]
+          },
+          "why_tricky": "One node: the back half is empty"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2
+            ]
+          },
+          "why_tricky": "Two nodes: the back half is one node, nothing moves"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3
+            ]
+          },
+          "why_tricky": "Odd length: the middle stays in front"
+        },
+        {
+          "args": {
+            "head": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "why_tricky": "Even length"
+        },
+        {
+          "args": {
+            "head": [
+              4,
+              4,
+              4,
+              4,
+              4
+            ]
+          },
+          "why_tricky": "Equal values everywhere: the output looks unchanged"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "How can you find the middle of a list in one pass without counting first?",
+        "Slow and fast pointers: when fast reaches the end, slow is at the middle. Check where it stops for odd and even n.",
+        "Reverse everything after slow with the standard three-pointer loop and attach it to slow.next."
+      ],
+      "followups": [
+        {
+          "question": "Where exactly does slow stop for odd and even lengths with your starting positions?",
+          "key_points": [
+            "Starting fast at head.next, slow stops at the last node of the first half",
+            "For odd n that is the middle node",
+            "Different starts shift it by one"
+          ]
+        },
+        {
+          "question": "How would you check whether the list is a palindrome using this?",
+          "key_points": [
+            "Reverse the second half",
+            "Compare it with the first half node by node",
+            "Optionally restore the list afterwards"
+          ]
+        },
+        {
+          "question": "How would you interleave the halves (1, n, 2, n-1, ...) in place?",
+          "key_points": [
+            "Split at the middle",
+            "Reverse the second half",
+            "Merge alternately"
+          ]
+        },
+        {
+          "question": "What if you couldn't modify the list?",
+          "key_points": [
+            "Build a new reversed copy of the second half",
+            "O(n) extra space"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 185.5,
+      "failures": [],
+      "tricky_expected": [
+        [],
+        [
+          8
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          6,
+          5,
+          4
+        ],
+        [
+          4,
+          4,
+          4,
+          4,
+          4
+        ]
+      ],
+      "example_outputs": [
+        [
+          1,
+          2,
+          3,
+          5,
+          4
+        ],
+        [
+          1,
+          2,
+          4,
+          3
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:19:26Z"
+  }
+]

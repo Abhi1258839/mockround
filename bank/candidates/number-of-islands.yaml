@@ -1,0 +1,292 @@
+- key: number-of-islands--largest-area
+  base_slug: number-of-islands
+  source: session
+  twist_type: output
+  twist_summary: Return the size of the biggest island instead of the number of islands.
+  title: Biggest island
+  difficulty: medium
+  statement: |
+    grid is a map of 1s (land) and 0s (water). Land cells sharing an edge belong to the same island. Return the
+    number of cells in the largest island, or 0 if there is no land.
+  constraints:
+    - "1 ≤ rows, cols ≤ 300"
+    - "grid[r][c] is 0 or 1"
+  signature: {name: largest_island, params: [{name: grid, type: "int[][]"}], returns: int}
+  examples:
+    - args: {grid: [[1, 1, 0], [0, 1, 0], [1, 0, 1]]}
+      output: 3
+    - args: {grid: [[0, 0], [0, 0]]}
+      output: 0
+  approach: |
+    Scan every cell; from each unvisited land cell run an iterative BFS/DFS that marks the island and counts its
+    cells. Keep the largest count. O(rows * cols).
+  reference_solution: |
+    def largest_island(grid):
+        rows, cols = len(grid), len(grid[0])
+        seen = [[False] * cols for _ in range(rows)]
+        best = 0
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == 1 and not seen[r][c]:
+                    seen[r][c] = True
+                    stack, size = [(r, c)], 0
+                    while stack:
+                        y, x = stack.pop()
+                        size += 1
+                        for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                            if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == 1 and not seen[ny][nx]:
+                                seen[ny][nx] = True
+                                stack.append((ny, nx))
+                    best = max(best, size)
+        return best
+  brute_force: |
+    def largest_island(grid):
+        # Union-find over land cells, then the largest component.
+        rows, cols = len(grid), len(grid[0])
+        parent = {}
+        def find(a):
+            while parent[a] != a:
+                a = parent[a]
+            return a
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == 1:
+                    parent[(r, c)] = (r, c)
+        for (r, c) in list(parent):
+            for nb in ((r + 1, c), (r, c + 1)):
+                if nb in parent:
+                    parent[find(nb)] = find((r, c))
+        sizes = {}
+        for cell in parent:
+            root = find(cell)
+            sizes[root] = sizes.get(root, 0) + 1
+        return max(sizes.values(), default=0)
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            p = rng.choice([0.4, 0.6, 1.0])
+            return {"grid": [[1 if rng.random() < p else 0 for _ in range(300)] for _ in range(300)]}
+        top = 4 if size == "small" else 8
+        r, c = rng.randint(1, top), rng.randint(1, top)
+        return {"grid": [[rng.randint(0, 1) for _ in range(c)] for _ in range(r)]}
+  input_validator: |
+    def valid(grid):
+        return (1 <= len(grid) <= 300 and 1 <= len(grid[0]) <= 300 and all(len(row) == len(grid[0]) for row in grid)
+                and all(v in (0, 1) for row in grid for v in row))
+  tricky_inputs:
+    - {args: {grid: [[0]]}, why_tricky: No land}
+    - {args: {grid: [[1]]}, why_tricky: One land cell}
+    - {args: {grid: [[1, 0, 1], [0, 1, 0], [1, 0, 1]]}, why_tricky: "Diagonal neighbours don't connect: every island has size 1"}
+    - {args: {grid: [[1, 1, 1, 1]]}, why_tricky: Single row}
+    - {args: {grid: [[1], [1], [0], [1]]}, why_tricky: Single column}
+    - {args: {grid: [[1, 1, 1], [1, 0, 1], [1, 1, 1]]}, why_tricky: "A ring around water is one island of 8"}
+  optimal_time: O(rows * cols)
+  optimal_space: O(rows * cols)
+  hints:
+    - How do you find all cells of one island?
+    - "Start a flood fill from each unvisited land cell and count the cells it reaches."
+    - "Iterative DFS with a stack, marking cells when you push them; keep the largest count."
+  followups:
+    - question: "Why mark a cell as seen when you push it rather than when you pop it?"
+      key_points: ["Prevents pushing the same cell twice", "Keeps the stack at most O(cells)"]
+    - question: "Why might recursive DFS fail on a 300 x 300 grid?"
+      key_points: ["An island can have 90,000 cells", "Recursion depth that large overflows the stack"]
+    - question: "Can you avoid the seen array?"
+      key_points: ["Overwrite visited land with 0", "Only if you may modify the input"]
+    - question: "What if you could flip one water cell to land; how big could the largest island become?"
+      key_points: ["Label islands with ids and sizes", "For each water cell, add sizes of distinct neighbouring islands plus 1"]
+
+- key: number-of-islands--closed
+  base_slug: number-of-islands
+  source: session
+  twist_type: condition
+  twist_summary: Only count islands that don't touch the edge of the map.
+  title: Islands away from the edge
+  difficulty: medium
+  statement: |
+    grid is a map of 1s (land) and 0s (water); the area outside the map is open sea. Land cells sharing an edge form
+    an island. Count the islands that have no cell on the border of the map (first or last row or column).
+  constraints:
+    - "1 ≤ rows, cols ≤ 300"
+    - "grid[r][c] is 0 or 1"
+  signature: {name: closed_islands, params: [{name: grid, type: "int[][]"}], returns: int}
+  examples:
+    - args: {grid: [[1, 0, 0, 0], [0, 1, 1, 0], [0, 0, 0, 1]]}
+      output: 1
+    - args: {grid: [[0, 0, 0], [0, 1, 0], [0, 0, 0]]}
+      output: 1
+  approach: |
+    Flood-fill every island; while filling, remember whether any cell is on the border. Count the islands that never
+    touched it. O(rows * cols).
+  reference_solution: |
+    def closed_islands(grid):
+        rows, cols = len(grid), len(grid[0])
+        seen = [[False] * cols for _ in range(rows)]
+        count = 0
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == 1 and not seen[r][c]:
+                    seen[r][c] = True
+                    stack, touches = [(r, c)], False
+                    while stack:
+                        y, x = stack.pop()
+                        if y in (0, rows - 1) or x in (0, cols - 1):
+                            touches = True
+                        for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                            if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == 1 and not seen[ny][nx]:
+                                seen[ny][nx] = True
+                                stack.append((ny, nx))
+                    if not touches:
+                        count += 1
+        return count
+  brute_force: |
+    def closed_islands(grid):
+        rows, cols = len(grid), len(grid[0])
+        parent = {}
+        def find(a):
+            while parent[a] != a:
+                a = parent[a]
+            return a
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == 1:
+                    parent[(r, c)] = (r, c)
+        for (r, c) in list(parent):
+            for nb in ((r + 1, c), (r, c + 1)):
+                if nb in parent:
+                    parent[find(nb)] = find((r, c))
+        roots = {find(cell) for cell in parent}
+        bad = {find((r, c)) for (r, c) in parent if r in (0, rows - 1) or c in (0, cols - 1)}
+        return len(roots - bad)
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            p = rng.choice([0.4, 0.6, 1.0])
+            return {"grid": [[1 if rng.random() < p else 0 for _ in range(300)] for _ in range(300)]}
+        top = 5 if size == "small" else 9
+        r, c = rng.randint(1, top), rng.randint(1, top)
+        return {"grid": [[rng.randint(0, 1) for _ in range(c)] for _ in range(r)]}
+  input_validator: |
+    def valid(grid):
+        return (1 <= len(grid) <= 300 and 1 <= len(grid[0]) <= 300 and all(len(row) == len(grid[0]) for row in grid)
+                and all(v in (0, 1) for row in grid for v in row))
+  tricky_inputs:
+    - {args: {grid: [[1]]}, why_tricky: "A single cell is on the border"}
+    - {args: {grid: [[0, 0, 0], [0, 0, 0]]}, why_tricky: No land}
+    - {args: {grid: [[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 0, 0], [0, 0, 0, 0]]}, why_tricky: One closed island of 3 cells}
+    - {args: {grid: [[0, 0, 0, 0], [0, 1, 1, 1], [0, 0, 0, 0]]}, why_tricky: "Island reaches the right edge: not counted"}
+    - {args: {grid: [[1, 1, 1], [1, 0, 1], [1, 1, 1]]}, why_tricky: "Ring on the border; no inner land"}
+    - {args: {grid: [[0, 0, 0, 0, 0], [0, 1, 0, 1, 0], [0, 0, 0, 0, 0]]}, why_tricky: Two separate closed islands}
+  optimal_time: O(rows * cols)
+  optimal_space: O(rows * cols)
+  hints:
+    - Count islands as usual. What extra fact about each island do you need?
+    - "Whether any of its cells is in the first or last row or column."
+    - "During the flood fill set a flag when a cell is on the border; count the island only if the flag stays false."
+  followups:
+    - question: "Why must you finish filling an island even after you know it touches the border?"
+      key_points: ["Otherwise its remaining cells look like a new island later", "They must all be marked seen"]
+    - question: "Describe the alternative of sinking border islands first."
+      key_points: ["Flood-fill from every border land cell and mark it", "Then count the remaining islands"]
+    - question: "What if the outside of the map were land instead of sea?"
+      key_points: ["Every island would be closed", "Border touching no longer matters"]
+    - question: "What is the memory cost and can you reduce it?"
+      key_points: ["seen array of rows * cols", "Reuse the grid by overwriting visited cells if allowed"]
+
+- key: number-of-islands--min-size
+  base_slug: number-of-islands
+  source: session
+  twist_type: constraint
+  twist_summary: Only islands with at least m cells count.
+  title: Islands big enough to settle
+  difficulty: medium
+  statement: |
+    grid is a map of 1s (land) and 0s (water). Land cells sharing an edge form an island. A settlement needs an
+    island of at least m cells. Return how many islands are big enough.
+  constraints:
+    - "1 ≤ rows, cols ≤ 300"
+    - "grid[r][c] is 0 or 1"
+    - "1 ≤ m ≤ 90000"
+  signature: {name: big_islands, params: [{name: grid, type: "int[][]"}, {name: m, type: int}], returns: int}
+  examples:
+    - args: {grid: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 1]], m: 2}
+      output: 2
+    - args: {grid: [[1, 0, 1]], m: 1}
+      output: 2
+  approach: |
+    Flood-fill each island while counting its cells; count it if the size is at least m. O(rows * cols).
+  reference_solution: |
+    def big_islands(grid, m):
+        rows, cols = len(grid), len(grid[0])
+        seen = [[False] * cols for _ in range(rows)]
+        count = 0
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == 1 and not seen[r][c]:
+                    seen[r][c] = True
+                    stack, size = [(r, c)], 0
+                    while stack:
+                        y, x = stack.pop()
+                        size += 1
+                        for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                            if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == 1 and not seen[ny][nx]:
+                                seen[ny][nx] = True
+                                stack.append((ny, nx))
+                    if size >= m:
+                        count += 1
+        return count
+  brute_force: |
+    def big_islands(grid, m):
+        rows, cols = len(grid), len(grid[0])
+        parent = {}
+        def find(a):
+            while parent[a] != a:
+                a = parent[a]
+            return a
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == 1:
+                    parent[(r, c)] = (r, c)
+        for (r, c) in list(parent):
+            for nb in ((r + 1, c), (r, c + 1)):
+                if nb in parent:
+                    parent[find(nb)] = find((r, c))
+        sizes = {}
+        for cell in parent:
+            root = find(cell)
+            sizes[root] = sizes.get(root, 0) + 1
+        return sum(1 for s in sizes.values() if s >= m)
+  input_generator: |
+    def gen(rng, size):
+        if size == "max":
+            p = rng.choice([0.4, 0.6, 1.0])
+            return {"grid": [[1 if rng.random() < p else 0 for _ in range(300)] for _ in range(300)], "m": rng.randint(1, 50)}
+        top = 4 if size == "small" else 8
+        r, c = rng.randint(1, top), rng.randint(1, top)
+        return {"grid": [[rng.randint(0, 1) for _ in range(c)] for _ in range(r)], "m": rng.randint(1, 5)}
+  input_validator: |
+    def valid(grid, m):
+        return (1 <= len(grid) <= 300 and 1 <= len(grid[0]) <= 300 and all(len(row) == len(grid[0]) for row in grid)
+                and all(v in (0, 1) for row in grid for v in row) and 1 <= m <= 90000)
+  tricky_inputs:
+    - {args: {grid: [[0]], m: 1}, why_tricky: No land}
+    - {args: {grid: [[1]], m: 1}, why_tricky: "Single cell with m = 1"}
+    - {args: {grid: [[1, 1], [1, 1]], m: 4}, why_tricky: "Size exactly m counts"}
+    - {args: {grid: [[1, 1], [1, 1]], m: 5}, why_tricky: "Whole map one island, still too small"}
+    - {args: {grid: [[1, 0, 1], [0, 1, 0], [1, 0, 1]], m: 2}, why_tricky: "Diagonals don't connect: all size 1"}
+    - {args: {grid: [[1, 1, 0, 1, 1, 1]], m: 3}, why_tricky: Two islands of different sizes}
+  optimal_time: O(rows * cols)
+  optimal_space: O(rows * cols)
+  hints:
+    - What do you need to know about each island?
+    - "Its size, which a flood fill can count."
+    - "Flood-fill from every unvisited land cell, count cells, and count the island if size >= m."
+  followups:
+    - question: "Can you stop filling an island early once it reaches m cells?"
+      key_points: ["You can decide early", "But you must still mark the rest as seen"]
+    - question: "How would you answer many different m values quickly?"
+      key_points: ["Compute all island sizes once", "Sort them", "Binary search for each m"]
+    - question: "Union-find or flood fill: when would you choose union-find?"
+      key_points: ["When land is added over time", "Union-find handles new cells incrementally"]
+    - question: "What is the worst case for the stack size?"
+      key_points: ["The whole grid is one island", "Up to 90,000 cells"]

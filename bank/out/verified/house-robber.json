@@ -1,0 +1,584 @@
+[
+  {
+    "candidate": {
+      "key": "house-robber--circle",
+      "base_slug": "house-robber",
+      "twist_type": "structure",
+      "twist_summary": "The houses stand in a circle, so the first and last are neighbours.",
+      "title": "Best pick around a circle",
+      "difficulty": "medium",
+      "statement": "n stalls stand in a circle at a fair; v[i] is the profit of running stall i. You can run any set of stalls as\nlong as no two of them are next to each other, and stall 0 and stall n-1 are next to each other.\nReturn the largest total profit.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "0 ≤ v[i] ≤ 10^4"
+      ],
+      "signature": {
+        "name": "best_circle",
+        "params": [
+          {
+            "name": "v",
+            "type": "int[]"
+          }
+        ],
+        "returns": "long"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "v": [
+              2,
+              3,
+              2
+            ]
+          },
+          "output": 3,
+          "explanation": null
+        },
+        {
+          "args": {
+            "v": [
+              1,
+              2,
+              3,
+              1
+            ]
+          },
+          "output": 4,
+          "explanation": null
+        }
+      ],
+      "approach": "Stalls 0 and n-1 can't both be used, so the answer is the better of two line problems: stalls 0..n-2 and stalls\n1..n-1, each solved with best = max(best_prev, best_prev2 + v[i]). Special case n = 1. O(n) time, O(1) space.\n",
+      "reference_solution": "def best_circle(v):\n    if len(v) == 1:\n        return v[0]\n    def line(xs):\n        take = skip = 0\n        for x in xs:\n            take, skip = skip + x, max(take, skip)\n        return max(take, skip)\n    return max(line(v[:-1]), line(v[1:]))\n",
+      "brute_force": "def best_circle(v):\n    n = len(v)\n    best = 0\n    for mask in range(1 << n):\n        ok = True\n        for i in range(n):\n            if mask >> i & 1 and mask >> ((i + 1) % n) & 1 and n > 1:\n                ok = False\n                break\n        if ok:\n            best = max(best, sum(v[i] for i in range(n) if mask >> i & 1))\n    return best\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        return {\"v\": [rng.randint(0, 10**4) for _ in range(10**5)]}\n    n = rng.randint(1, 8 if size == \"small\" else 14)\n    return {\"v\": [rng.randint(0, 9) for _ in range(n)]}\n",
+      "input_validator": "def valid(v):\n    return 1 <= len(v) <= 10**5 and all(0 <= x <= 10**4 for x in v)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "v": [
+              5
+            ]
+          },
+          "why_tricky": "One stall: no neighbours, take it"
+        },
+        {
+          "args": {
+            "v": [
+              5,
+              9
+            ]
+          },
+          "why_tricky": "Two stalls are neighbours both ways: take the larger"
+        },
+        {
+          "args": {
+            "v": [
+              4,
+              1,
+              1,
+              4
+            ]
+          },
+          "why_tricky": "The two big ones are first and last, which touch"
+        },
+        {
+          "args": {
+            "v": [
+              0,
+              0,
+              0
+            ]
+          },
+          "why_tricky": "All zero"
+        },
+        {
+          "args": {
+            "v": [
+              3,
+              1,
+              3,
+              1,
+              3
+            ]
+          },
+          "why_tricky": "Odd circle: can't take all three 3s"
+        },
+        {
+          "args": {
+            "v": [
+              10000,
+              10000,
+              10000,
+              10000
+            ]
+          },
+          "why_tricky": "Largest values"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(1)",
+      "hints": [
+        "What is the only difference from the straight-line version?",
+        "Stalls 0 and n-1 can't both be chosen, so at least one of them is left out.",
+        "Solve the line without the last stall and the line without the first, and take the larger."
+      ],
+      "followups": [
+        {
+          "question": "Why are two line problems enough?",
+          "key_points": [
+            "Any valid choice skips stall 0 or stall n-1",
+            "Each case is a straight line"
+          ]
+        },
+        {
+          "question": "What's special about n = 1?",
+          "key_points": [
+            "Both lines would be empty",
+            "But one stall has no neighbour, so take it"
+          ]
+        },
+        {
+          "question": "How large can the answer be?",
+          "key_points": [
+            "About n/2 * 10^4 = 5 * 10^8",
+            "Fits in 32 bits, but 64-bit is safer"
+          ]
+        },
+        {
+          "question": "What if the stalls formed a tree instead (no parent and child together)?",
+          "key_points": [
+            "Tree DP: (with node, without node) per subtree",
+            "O(n)"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 163.8,
+      "failures": [],
+      "tricky_expected": [
+        5,
+        9,
+        5,
+        0,
+        6,
+        20000
+      ],
+      "example_outputs": [
+        3,
+        4
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  },
+  {
+    "candidate": {
+      "key": "house-robber--gap-k",
+      "base_slug": "house-robber",
+      "twist_type": "constraint",
+      "twist_summary": "Chosen houses must be more than k positions apart, not just non-adjacent.",
+      "title": "Picks spaced more than k apart",
+      "difficulty": "medium",
+      "statement": "v[i] is the value of house i in a row. Pick any set of houses so that any two picked houses i < j satisfy\nj - i > k. Return the largest total value. (k = 1 is the usual \"no two next to each other\" rule.)\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "1 ≤ k ≤ n",
+        "0 ≤ v[i] ≤ 10^4"
+      ],
+      "signature": {
+        "name": "best_spaced",
+        "params": [
+          {
+            "name": "v",
+            "type": "int[]"
+          },
+          {
+            "name": "k",
+            "type": "int"
+          }
+        ],
+        "returns": "long"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "v": [
+              5,
+              1,
+              1,
+              5,
+              9
+            ],
+            "k": 2
+          },
+          "output": 14,
+          "explanation": "Houses 0 and 4: 5 + 9 (they are 4 apart)."
+        },
+        {
+          "args": {
+            "v": [
+              3,
+              7,
+              2
+            ],
+            "k": 2
+          },
+          "output": 7,
+          "explanation": null
+        }
+      ],
+      "approach": "best[i] = best total using houses 0..i. Either skip house i (best[i-1]) or take it and add best[i-k-1]\n(0 if i-k-1 < 0). best[i] = max(best[i-1], v[i] + best[i-k-1]). O(n) time, O(n) space (O(k) with a ring buffer).\n",
+      "reference_solution": "def best_spaced(v, k):\n    n = len(v)\n    best = [0] * n\n    for i in range(n):\n        take = v[i] + (best[i - k - 1] if i - k - 1 >= 0 else 0)\n        skip = best[i - 1] if i > 0 else 0\n        best[i] = max(take, skip)\n    return best[-1]\n",
+      "brute_force": "def best_spaced(v, k):\n    n = len(v)\n    best = 0\n    for mask in range(1 << n):\n        idx = [i for i in range(n) if mask >> i & 1]\n        if all(idx[j + 1] - idx[j] > k for j in range(len(idx) - 1)):\n            best = max(best, sum(v[i] for i in idx))\n    return best\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        return {\"v\": [rng.randint(0, 10**4) for _ in range(n)], \"k\": rng.randint(1, 50)}\n    n = rng.randint(1, 8 if size == \"small\" else 14)\n    return {\"v\": [rng.randint(0, 9) for _ in range(n)], \"k\": rng.randint(1, n)}\n",
+      "input_validator": "def valid(v, k):\n    return 1 <= len(v) <= 10**5 and 1 <= k <= len(v) and all(0 <= x <= 10**4 for x in v)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "v": [
+              6
+            ],
+            "k": 1
+          },
+          "why_tricky": "Single house"
+        },
+        {
+          "args": {
+            "v": [
+              1,
+              9,
+              1,
+              9
+            ],
+            "k": 1
+          },
+          "why_tricky": "k = 1: the base problem"
+        },
+        {
+          "args": {
+            "v": [
+              4,
+              8,
+              2
+            ],
+            "k": 3
+          },
+          "why_tricky": "k >= n - 1: only one house can be picked"
+        },
+        {
+          "args": {
+            "v": [
+              5,
+              0,
+              0,
+              5
+            ],
+            "k": 3
+          },
+          "why_tricky": "Exactly k + 1 apart is allowed"
+        },
+        {
+          "args": {
+            "v": [
+              5,
+              0,
+              5
+            ],
+            "k": 2
+          },
+          "why_tricky": "Exactly k apart is not allowed"
+        },
+        {
+          "args": {
+            "v": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "k": 1
+          },
+          "why_tricky": "All zeros"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(n), or O(k) with a ring buffer",
+      "hints": [
+        "If you take house i, which earlier houses are still allowed?",
+        "Only houses at index i - k - 1 or earlier.",
+        "best[i] = max(best[i-1], v[i] + best[i-k-1]), treating negative indices as 0."
+      ],
+      "followups": [
+        {
+          "question": "How do you reduce the space to O(k)?",
+          "key_points": [
+            "Only the last k + 1 values of best are read",
+            "Use a ring buffer of size k + 1"
+          ]
+        },
+        {
+          "question": "Why is best non-decreasing, and why does that matter?",
+          "key_points": [
+            "best[i] >= best[i-1] by definition",
+            "So best[i-k-1] is the best over all of 0..i-k-1"
+          ]
+        },
+        {
+          "question": "How would you return which houses were picked?",
+          "key_points": [
+            "Walk back from n-1",
+            "If best[i] == best[i-1] skip, else take i and jump to i-k-1"
+          ]
+        },
+        {
+          "question": "What if values could be negative?",
+          "key_points": [
+            "Never pick a negative house",
+            "The recurrence still works because skipping is always allowed"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 87.4,
+      "failures": [],
+      "tricky_expected": [
+        6,
+        18,
+        8,
+        5,
+        5,
+        0
+      ],
+      "example_outputs": [
+        14,
+        7
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:57Z"
+  },
+  {
+    "candidate": {
+      "key": "house-robber--which-houses",
+      "base_slug": "house-robber",
+      "twist_type": "output",
+      "twist_summary": "Return the chosen house positions, not just the best total.",
+      "title": "Which houses to pick",
+      "difficulty": "medium",
+      "statement": "v[i] is the (positive) value of house i in a row. Choose houses with the largest possible total such that no two\nchosen houses are next to each other. Return the chosen positions in increasing order. If several choices give\nthe same largest total, return the lexicographically smallest list of positions.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "1 ≤ v[i] ≤ 10^4"
+      ],
+      "signature": {
+        "name": "best_houses",
+        "params": [
+          {
+            "name": "v",
+            "type": "int[]"
+          }
+        ],
+        "returns": "int[]"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "v": [
+              2,
+              7,
+              9,
+              3,
+              1
+            ]
+          },
+          "output": [
+            0,
+            2,
+            4
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "v": [
+              3,
+              3,
+              3,
+              3
+            ]
+          },
+          "output": [
+            0,
+            2
+          ],
+          "explanation": "[0, 2], [0, 3] and [1, 3] all total 6; [0, 2] is lexicographically smallest."
+        }
+      ],
+      "approach": "Compute suffix answers f[i] = best total from houses i..n-1: f[i] = max(f[i+1], v[i] + f[i+2]).\nThen walk from i = 0: if taking house i still reaches the best (v[i] + f[i+2] == f[i]), take it and jump to\ni + 2; otherwise move to i + 1. Taking the earliest possible house each time gives the lexicographically\nsmallest list. O(n).\n",
+      "reference_solution": "def best_houses(v):\n    n = len(v)\n    f = [0] * (n + 2)\n    for i in range(n - 1, -1, -1):\n        f[i] = max(f[i + 1], v[i] + f[i + 2])\n    out = []\n    i = 0\n    while i < n:\n        if v[i] + f[i + 2] == f[i]:\n            out.append(i)\n            i += 2\n        else:\n            i += 1\n    return out\n",
+      "brute_force": "def best_houses(v):\n    n = len(v)\n    best = None\n    for mask in range(1 << n):\n        if mask & (mask >> 1):\n            continue\n        idx = [i for i in range(n) if mask >> i & 1]\n        key = (-sum(v[i] for i in idx), idx)\n        if best is None or key < best:\n            best = key\n    return best[1]\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        return {\"v\": [rng.randint(1, 10**4) for _ in range(10**5)]}\n    n = rng.randint(1, 8 if size == \"small\" else 14)\n    return {\"v\": [rng.randint(1, 4) for _ in range(n)]}\n",
+      "input_validator": "def valid(v):\n    return 1 <= len(v) <= 10**5 and all(1 <= x <= 10**4 for x in v)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "v": [
+              5
+            ]
+          },
+          "why_tricky": "Single house"
+        },
+        {
+          "args": {
+            "v": [
+              1,
+              2
+            ]
+          },
+          "why_tricky": "Two houses: take the larger, index 1"
+        },
+        {
+          "args": {
+            "v": [
+              2,
+              2
+            ]
+          },
+          "why_tricky": "Tie between the two: index 0"
+        },
+        {
+          "args": {
+            "v": [
+              1,
+              3,
+              1,
+              3,
+              1
+            ]
+          },
+          "why_tricky": "Middle houses win: [1, 3]"
+        },
+        {
+          "args": {
+            "v": [
+              3,
+              3,
+              3,
+              3
+            ]
+          },
+          "why_tricky": "Many optimal choices"
+        },
+        {
+          "args": {
+            "v": [
+              5,
+              1,
+              1,
+              5
+            ]
+          },
+          "why_tricky": "Skip two in a row: [0, 3]"
+        }
+      ],
+      "optimal_time": "O(n)",
+      "optimal_space": "O(n)",
+      "hints": [
+        "First compute the best total. How can you tell whether house i belongs to some best choice?",
+        "Work out f[i], the best from house i to the end, so you can test choices from the front.",
+        "Walk from the left: take house i whenever v[i] + f[i+2] == f[i], then skip its neighbour."
+      ],
+      "followups": [
+        {
+          "question": "Why compute the DP from the right rather than the left?",
+          "key_points": [
+            "The tie rule prefers early houses",
+            "From the left you need to know the best for the rest",
+            "Suffix values give that"
+          ]
+        },
+        {
+          "question": "Why does the problem say values are positive?",
+          "key_points": [
+            "With zeros, adding a zero-valued house keeps the total",
+            "Then lexicographic order between [0] and [] gets awkward"
+          ]
+        },
+        {
+          "question": "How much extra space does reconstruction need?",
+          "key_points": [
+            "The f array, O(n)",
+            "Total-only needs O(1)"
+          ]
+        },
+        {
+          "question": "How would you return the lexicographically largest choice instead?",
+          "key_points": [
+            "Run the mirror image: prefix DP and walk from the right",
+            "Or change the comparison carefully"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 115.1,
+      "failures": [],
+      "tricky_expected": [
+        [
+          0
+        ],
+        [
+          1
+        ],
+        [
+          0
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ]
+      ],
+      "example_outputs": [
+        [
+          0,
+          2,
+          4
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  }
+]

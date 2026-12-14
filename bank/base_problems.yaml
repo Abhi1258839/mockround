@@ -1,0 +1,224 @@
+# Base problems for the MockRound bank (CLAUDE.md 8.1). Written in our own words.
+# Each one is a classic pattern; students never see these directly, only verified variants of them.
+# Pilot: 20 problems across all 13 patterns. Target: ~150.
+
+- slug: two-sum
+  title: Pair with a target sum
+  pattern: arrays_hashing
+  difficulty: easy
+  statement: |
+    You are given a list of integers a and an integer target. Find two different positions i < j with
+    a[i] + a[j] == target. If several pairs work, return the one with the smallest j, and for that j the
+    smallest i. Return [-1, -1] if there is none.
+  core_idea: Scan once and keep a hash map from value to earliest index, looking up target - a[j] before inserting a[j].
+  signature: {name: find_pair, params: [{name: a, type: "int[]"}, {name: target, type: int}], returns: "int[]"}
+  suggested_twists: [constraint, output, condition, structure]
+
+- slug: subarray-sum-k
+  title: Count subarrays with a given sum
+  pattern: arrays_hashing
+  difficulty: medium
+  statement: |
+    Given an integer array a (values may be negative) and an integer k, count the contiguous non-empty
+    subarrays whose elements add up to exactly k.
+  core_idea: Prefix sums with a hash map counting how often each prefix sum has appeared; a subarray (i, j] sums to k when prefix[j] - prefix[i] == k.
+  signature: {name: count_subarrays, params: [{name: a, type: "int[]"}, {name: k, type: int}], returns: long}
+  suggested_twists: [constraint, output, condition, combine]
+
+- slug: widest-container
+  title: Two walls holding the most water
+  pattern: two_pointers
+  difficulty: medium
+  statement: |
+    h[i] is the height of a vertical wall at position i. Pick two walls i < j; together with the floor they
+    hold (j - i) * min(h[i], h[j]) units of water. Return the largest amount any pair can hold.
+  core_idea: Two pointers from both ends, always moving the shorter wall inward, because the shorter wall limits every pair it is part of.
+  signature: {name: max_water, params: [{name: h, type: "int[]"}], returns: long}
+  suggested_twists: [constraint, output, condition]
+
+- slug: longest-substring-without-repeats
+  title: Longest stretch with no repeated character
+  pattern: sliding_window
+  difficulty: medium
+  statement: |
+    Given a string s of lowercase letters, return the length of the longest contiguous substring in which
+    no character appears twice.
+  core_idea: Sliding window with a last-seen map or counts; move the left edge past the previous copy of the repeated character.
+  signature: {name: longest_unique, params: [{name: s, type: string}], returns: int}
+  suggested_twists: [condition, output, constraint]
+
+- slug: valid-brackets
+  title: Balanced brackets
+  pattern: stack
+  difficulty: easy
+  statement: |
+    A string s contains only the characters ( ) [ ] { }. Return true if every opening bracket is closed by
+    the same kind of bracket in the correct order, and false otherwise.
+  core_idea: Push opening brackets on a stack; each closing bracket must match the top of the stack; the stack must be empty at the end.
+  signature: {name: is_balanced, params: [{name: s, type: string}], returns: bool}
+  suggested_twists: [output, condition, constraint]
+
+- slug: next-greater
+  title: Next taller to the right
+  pattern: stack
+  difficulty: medium
+  statement: |
+    For each position i of an integer array a, find the first value to the right of i that is strictly
+    greater than a[i]. Return those values, using -1 where no such value exists.
+  core_idea: Monotonic stack of indices whose answer is still unknown; each new value pops and answers every smaller value on the stack.
+  signature: {name: next_greater, params: [{name: a, type: "int[]"}], returns: "int[]"}
+  suggested_twists: [output, structure, condition]
+
+- slug: first-occurrence
+  title: First position of a value in a sorted list
+  pattern: binary_search
+  difficulty: easy
+  statement: |
+    a is sorted in non-decreasing order and may contain duplicates. Return the first index where x appears,
+    or -1 if x isn't in a. Aim for O(log n).
+  core_idea: Binary search for the leftmost position whose value is at least x (lower bound), then check it.
+  signature: {name: first_index, params: [{name: a, type: "int[]"}, {name: x, type: int}], returns: int}
+  suggested_twists: [output, input, condition]
+
+- slug: rotated-search
+  title: Search a rotated sorted list
+  pattern: binary_search
+  difficulty: medium
+  statement: |
+    A list of distinct integers was sorted in increasing order and then rotated (its first part moved to the
+    end). Given the rotated list a and a value x, return the index of x in a, or -1. Aim for O(log n).
+  core_idea: In each binary-search step one half is sorted; decide whether x lies in the sorted half and discard the other.
+  signature: {name: search_rotated, params: [{name: a, type: "int[]"}, {name: x, type: int}], returns: int}
+  suggested_twists: [output, input, condition]
+
+- slug: reverse-list
+  title: Reverse a linked list
+  pattern: linked_list
+  difficulty: easy
+  statement: |
+    Reverse a singly linked list and return the new head.
+  core_idea: Walk the list once, re-pointing each node's next to the previous node, using three pointers (prev, cur, next).
+  signature: {name: reverse_list, params: [{name: head, type: ListNode}], returns: ListNode}
+  suggested_twists: [structure, constraint, condition]
+
+- slug: merge-sorted-lists
+  title: Merge two sorted linked lists
+  pattern: linked_list
+  difficulty: easy
+  statement: |
+    Two singly linked lists are each sorted in non-decreasing order. Splice their nodes into one sorted
+    list and return its head.
+  core_idea: Dummy head plus a tail pointer; repeatedly attach the smaller front node of the two lists.
+  signature: {name: merge_lists, params: [{name: a, type: ListNode}, {name: b, type: ListNode}], returns: ListNode}
+  suggested_twists: [condition, structure, output]
+
+- slug: tree-depth
+  title: Height of a binary tree
+  pattern: trees
+  difficulty: easy
+  statement: |
+    Return the number of nodes on the longest path from the root of a binary tree down to a leaf.
+    An empty tree has height 0.
+  core_idea: Recursive (or BFS level count) depth = 1 + max(depth(left), depth(right)).
+  signature: {name: height, params: [{name: root, type: TreeNode}], returns: int}
+  suggested_twists: [output, condition, constraint]
+
+- slug: level-order
+  title: Binary tree level by level
+  pattern: trees
+  difficulty: medium
+  statement: |
+    Return the values of a binary tree level by level, from the root down and left to right within a level,
+    as a list of lists.
+  core_idea: Breadth-first search with a queue, processing one level (the current queue length) at a time.
+  signature: {name: levels, params: [{name: root, type: TreeNode}], returns: "int[][]"}
+  suggested_twists: [output, condition, structure]
+
+- slug: kth-largest
+  title: K-th largest value
+  pattern: heaps
+  difficulty: medium
+  statement: |
+    Return the k-th largest value in an integer array a (counting duplicates separately, so in [5, 5, 4]
+    the 2nd largest is 5).
+  core_idea: Keep a min-heap of size k; its top is the k-th largest. O(n log k).
+  signature: {name: kth_largest, params: [{name: a, type: "int[]"}, {name: k, type: int}], returns: int}
+  suggested_twists: [structure, output, combine]
+
+- slug: number-of-islands
+  title: Count islands in a grid
+  pattern: graphs
+  difficulty: medium
+  statement: |
+    grid is a rectangle of 1s (land) and 0s (water). Land cells that share an edge belong to the same
+    island. Return the number of islands.
+  core_idea: Scan every cell; each unvisited land cell starts a BFS/DFS that marks its whole island.
+  signature: {name: count_islands, params: [{name: grid, type: "int[][]"}], returns: int}
+  suggested_twists: [output, condition, constraint]
+
+- slug: grid-shortest-path
+  title: Fewest steps through a grid
+  pattern: graphs
+  difficulty: medium
+  statement: |
+    grid is a rectangle of 0s (open) and 1s (wall). Moving one cell up, down, left or right costs one step.
+    Return the fewest steps from the top-left cell to the bottom-right cell, or -1 if it can't be reached
+    (including when either corner is a wall).
+  core_idea: Breadth-first search from the start; the first time BFS reaches a cell is via a shortest path.
+  signature: {name: shortest_path, params: [{name: grid, type: "int[][]"}], returns: int}
+  suggested_twists: [condition, structure, output]
+
+- slug: subset-sum-count
+  title: Count subsets with a target sum
+  pattern: backtracking
+  difficulty: medium
+  statement: |
+    Given a list of positive integers a (n ≤ 20) and a target t, count the subsets of positions whose values
+    add up to exactly t. Different positions count as different subsets even if the values are equal.
+  core_idea: Backtracking include/exclude over each position, pruning when the running sum passes t (values are positive).
+  signature: {name: count_subsets, params: [{name: a, type: "int[]"}, {name: t, type: int}], returns: int}
+  suggested_twists: [output, constraint, condition]
+
+- slug: house-robber
+  title: Best non-adjacent pick
+  pattern: dp
+  difficulty: medium
+  statement: |
+    v[i] is the value of house i in a row. You may pick any set of houses as long as no two picked houses are
+    next to each other. Return the largest total value you can pick.
+  core_idea: DP where best[i] = max(best[i-1], best[i-2] + v[i]); only the last two values are needed.
+  signature: {name: best_pick, params: [{name: v, type: "int[]"}], returns: long}
+  suggested_twists: [structure, constraint, output]
+
+- slug: longest-increasing-subsequence
+  title: Longest increasing subsequence
+  pattern: dp
+  difficulty: medium
+  statement: |
+    Return the length of the longest strictly increasing subsequence of an integer array a (elements kept in
+    their original order, not necessarily next to each other).
+  core_idea: O(n^2) DP over "longest ending at i", or patience sorting with binary search for O(n log n).
+  signature: {name: lis_length, params: [{name: a, type: "int[]"}], returns: int}
+  suggested_twists: [condition, output, constraint]
+
+- slug: jump-game
+  title: Can you reach the end?
+  pattern: greedy
+  difficulty: medium
+  statement: |
+    You start at index 0 of an array of non-negative integers jump. From index i you may move forward by any
+    number of positions from 1 to jump[i]. Return true if you can reach the last index.
+  core_idea: Greedy farthest-reach scan; if the current index is ever beyond the farthest reachable index, the end can't be reached.
+  signature: {name: can_reach_end, params: [{name: jump, type: "int[]"}], returns: bool}
+  suggested_twists: [output, condition, constraint]
+
+- slug: merge-intervals
+  title: Merge overlapping intervals
+  pattern: intervals
+  difficulty: medium
+  statement: |
+    Each interval is a pair [start, end] with start ≤ end. Merge all intervals that overlap or touch and
+    return the result sorted by start.
+  core_idea: Sort by start, then sweep, extending the current merged interval while the next one starts at or before its end.
+  signature: {name: merge, params: [{name: intervals, type: "int[][]"}], returns: "int[][]"}
+  suggested_twists: [output, condition, combine]

@@ -153,3 +153,77 @@ Newest entries at the bottom of each phase.
 - **Why:** real execution is the ground truth for outputs; using it as a second check catches what an LLM trace misses, without making the product depend on it from day one.
 - **Alternatives:** keep the app execution-free forever (simpler and safer, but accuracy capped by the LLM); a hosted execution API (less to run ourselves, but a new paid service and student code leaving our system).
 - **Trade-offs:** running untrusted code is the biggest security surface in the app, so it needs strict isolation, limits and monitoring, plus extra hosting cost. Which sandbox to use is a Phase 8 choice to be offered as options then.
+
+## Phase 3 — Problem bank (14 Dec 2026)
+
+### Verify every candidate in a Docker sandbox with fixed limits
+- **Decision:** `verify.py` runs each candidate in its own throwaway container from `python:3.12-slim`, with `--network none`, a read-only file system, 512 MB memory, 1 CPU, 64 processes, all capabilities dropped, no privilege escalation, user `nobody`, and a wall-clock timeout. The harness file is mounted read-only.
+- **Why:** The code is written by an LLM, so it is untrusted. The sandbox protects the machine that runs the pipeline and stops generated code from reaching the network or the disk. One container per variant means one bad variant cannot affect another.
+- **Alternatives:** Run the checks in a plain subprocess (fast and simple, but unsafe for generated code); use a managed code-execution service (no Docker needed, but a paid service and our generated code leaves our machines); use a VM per run (stronger isolation, much slower).
+- **Trade-offs:** Docker must be running, and the first run pulls the image. Each container starts fresh, so a 600-variant run is slower than in-process checks. A `--unsafe-local` flag exists for our own tests only.
+
+### A second, independent call writes the brute force
+- **Decision:** The writer (strong model) writes the statement, reference, tests and follow-ups. A second call that sees only the statement, constraints, signature and example inputs writes the brute force. It never sees the reference.
+- **Why:** If one model writes both solutions, a misreading of the statement can make them agree with each other and pass. An independent writer that starts from the statement only catches misreadings, because the two solutions differ when the statement is read differently.
+- **Alternatives:** One call that writes everything (cheaper, one point of failure); a human writes the brute force (best quality, does not scale); a third call that reviews the first two (more cost, and it can share the same reading).
+- **Trade-offs:** About 20% of the cost per variant. Two writers can still share a misreading, which the examples and human sampling are meant to catch.
+
+### Expected outputs are computed, not typed
+- **Decision:** Expected outputs for tricky inputs are computed by the verified reference solution in the sandbox and stored. Example outputs claimed by the author must match both the reference and the brute force, or the variant is discarded.
+- **Why:** A model that types an expected output can make an arithmetic mistake and state it with confidence. Computing the output removes that risk, and the only typed values left are the examples, which are checked against two solutions.
+- **Alternatives:** Trust the author's expected outputs (simplest, unsafe); compute them only once and never check the examples (cheaper, misses wrong examples).
+- **Trade-offs:** If both solutions are wrong in the same way, the expected output is wrong too. Phase 8's real execution and human checks are the second line of defence.
+
+### Typed signature, starter code generated from it
+- **Decision:** Each variant has a typed signature (`name`, `params` with types, `returns`) using a fixed set of types: `int`, `long`, `double`, `bool`, `string`, `char`, arrays up to 2D, `ListNode` and `TreeNode`. `codegen.py` builds the C++, Java, Python and JavaScript starter code from it. Ints must fit 32 bits unless typed `long`, and the harness checks this.
+- **Why:** Starter code written by the LLM could disagree across languages or with the tests. Generating it from the signature means all four languages match the tests. Types also let the harness check inputs and outputs.
+- **Alternatives:** Ask the LLM for each language (more tokens, can drift); a single language only (simpler, but the app offers four); no types (simplest, but the harness cannot check overflow or convert linked lists and trees).
+- **Trade-offs:** A small fixed type set, so some problems cannot be expressed yet. Adding a type means changing `schema.py`, `codegen.py` and the harness together.
+
+### Input generator and validator per variant, with three sizes
+- **Decision:** Each variant includes `gen(rng, size)` and `valid(...)`. `gen` makes inputs for three sizes: `small` (n up to about 8, many duplicates and edge cases), `medium` (n up to about 30, slow brute force still works) and `max` (the largest input the constraints allow). `valid` checks every constraint. Random cases that fail `valid` are not used.
+- **Why:** Random tests need inputs that follow the constraints, or they test the wrong problem. Three sizes cover correctness (small), a wider range against the brute force (medium) and speed (max).
+- **Alternatives:** One generic random generator for all problems (cheaper to write, but cannot follow each problem's constraints); a hand-written list of inputs only (fixed, misses cases).
+- **Trade-offs:** Two more pieces of generated code per variant, which can have bugs too. The harness treats a generator that fails as a failed variant.
+
+### Candidates in YAML or JSON, validated by a Pydantic schema
+- **Decision:** Candidates are `candidates/*.yaml` or `*.json`, both loaded by one loader. The pilot is written in YAML so it is easy to read. The generator writes JSON. Every candidate is validated by `VariantCandidate` (Pydantic, strict, extra fields forbidden) before any code runs.
+- **Why:** YAML is easy to read and review by hand. JSON is what the model returns with structured outputs. A strict schema stops a missing or extra field from reaching the database.
+- **Alternatives:** YAML only (readable, but needs more care with quoting); one database table per candidate (queryable, but harder to review in a pull request); no schema (fastest, but errors show up late).
+- **Trade-offs:** Two formats to support. The loader reads both, so a file can be moved between them.
+
+### Schema errors count as discards, the run keeps going
+- **Decision:** A candidate that fails the schema or cannot be parsed is recorded as discarded, with the error, in `verify_report.json`. The other candidates still run.
+- **Why:** One bad candidate out of 600 should not stop the run. Counting it as a discard keeps the discard rate honest and gives the repair step (`--retry-discarded`) the error message.
+- **Alternatives:** Stop on the first error (strict, but one bad file blocks everything); skip the bad candidate silently (hides problems).
+- **Trade-offs:** A broken file can look like a small discard rate. The report shows every failure, so this is visible.
+
+### Upsert by `variant_key`, and switch off missing variants instead of deleting
+- **Decision:** `load.py` upserts each problem by `slug` and each variant by `variant_key` (`<base-slug>--<twist-slug>`). A bank variant that is no longer verified is set to `verified = false`. Nothing is deleted. The Phase 2 seed variants have no `variant_key`, so they are not touched.
+- **Why:** Re-running the load must be safe. Past interviews reference variant ids, so deleting a variant would break history. A stable key means a regenerated variant updates the same row.
+- **Alternatives:** Delete and reinsert everything each time (simple, but breaks references and history); use the database id as the key (unstable across environments).
+- **Trade-offs:** Retired variants stay in the table forever. They are small and not served, so this is acceptable.
+
+### One `bank.sql` to paste into Supabase
+- **Decision:** `load.py` writes one `bank.sql` file. It starts with the migration, then the problem and variant upserts, all in one transaction. You paste it into the Supabase SQL Editor. `load.py --database-url` can also run it directly.
+- **Why:** Pasting into the SQL Editor needs no installs, no keys on your laptop and no command line. A single file is also easy to review in a pull request and to download from CI.
+- **Alternatives:** Run a migration tool such as Supabase CLI (more correct for a team, but more setup for one person); a script that calls the Supabase API (needs keys locally).
+- **Trade-offs:** At 600 variants the file is about 3.3 MB, which the SQL Editor may find slow. The direct `--database-url` path or splitting per base problem is the fix.
+
+### GitHub Actions for CI checks and paid generation, with a repository secret
+- **Decision:** On every pull request that touches `bank/`, GitHub Actions re-runs `verify.py` in Docker. A manual **Run workflow** button runs `generate_variants.py` with the `ANTHROPIC_API_KEY` repository secret, then `verify.py`, then `load.py`, and uploads `bank.sql` as a downloadable artifact. The workflow file is planned and is not committed yet.
+- **Why:** CI checks every pull request with the same sandbox, so nobody has to trust a local run. Generation costs money, so it runs only when a person presses the button. The API key stays in the repository secret, never in code.
+- **Alternatives:** Run everything on a laptop (free, but no shared record and Docker is needed locally); a scheduled generation job (no human check on spending).
+- **Trade-offs:** CI minutes and the secret must be set up once. The repository secret can be read by anyone who can run the workflow, so only trusted people should have that access.
+
+### Structured outputs, a server-side fallback, and a $25 default cost cap
+- **Decision:** The generator asks for structured outputs that match the Pydantic models, and uses the server-side fallback for refusals. Every call's tokens and cost go to `out/generation_log.jsonl`. New variants stop once spending reaches `--max-cost`, which defaults to `BANK_MAX_COST_USD` or **$25**. A failed attempt is retried once.
+- **Why:** Structured output means the reply is valid JSON for the models, so the code does not parse free text. The fallback handles a refusal inside the same call instead of failing the variant. The cap protects against a run that costs more than planned.
+- **Alternatives:** Parse free text with regular expressions (fragile); no cap (simplest, risky); a hard cap of $0 by default (safe, but needs a second step for every run).
+- **Trade-offs:** $25 covers only about 100 Opus variants, so a full 150-base run needs the cap raised on purpose. The fallback may use a different model for a refused call, which should be noted in the log.
+
+### Pilot of 60 variants written in the session at $0
+- **Decision:** The first 60 variants (20 base problems, 3 each) were written by Claude in the working session, in the format the generator writes. They are marked `source: session`. No API key was used. `generate_variants.py` has not been run against the API yet.
+- **Why:** It proved the whole pipeline end to end at no cost. It showed the automatic checks catch real mistakes (12 of 60 first drafts failed and were fixed) before we pay for generation at scale.
+- **Alternatives:** Run the generator on the pilot straight away (tests the real API path, costs about $15 for 60 variants); write fewer variants (faster, but a weaker test of the checks).
+- **Trade-offs:** Writing in the session takes several working sessions for 600 variants and is not a repeatable process. The generator must still be run against the API before the full run, so its path is tested for real.

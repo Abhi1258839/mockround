@@ -1,0 +1,705 @@
+[
+  {
+    "candidate": {
+      "key": "kth-largest--sorted-rows",
+      "base_slug": "kth-largest",
+      "twist_type": "structure",
+      "twist_summary": "The values come as several rows, each sorted in non-decreasing order.",
+      "title": "K-th largest across sorted rows",
+      "difficulty": "medium",
+      "statement": "A tournament has several groups; rows[i] holds the scores of group i sorted in non-decreasing order (rows may\nhave different lengths, and some may be empty). Return the k-th largest score over all groups, counting\nduplicates separately.\n",
+      "constraints": [
+        "1 ≤ number of rows ≤ 10^4",
+        "0 ≤ len(rows[i]) ≤ 10^4",
+        "1 ≤ total number of scores ≤ 10^5",
+        "1 ≤ k ≤ min(total, 10^4)",
+        "-10^9 ≤ score ≤ 10^9"
+      ],
+      "signature": {
+        "name": "kth_largest_rows",
+        "params": [
+          {
+            "name": "rows",
+            "type": "int[][]"
+          },
+          {
+            "name": "k",
+            "type": "int"
+          }
+        ],
+        "returns": "int"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "rows": [
+              [
+                1,
+                5,
+                9
+              ],
+              [
+                2,
+                9
+              ],
+              [
+                4
+              ]
+            ],
+            "k": 2
+          },
+          "output": 9,
+          "explanation": "The two largest are 9 and 9."
+        },
+        {
+          "args": {
+            "rows": [
+              [
+                1,
+                5,
+                9
+              ],
+              [
+                2,
+                9
+              ],
+              [
+                4
+              ]
+            ],
+            "k": 4
+          },
+          "output": 4,
+          "explanation": null
+        }
+      ],
+      "approach": "The largest remaining value is always at the end of some row. Put (-last value, row, index) for each non-empty\nrow in a max-heap (a min-heap of negatives). Pop k times; after each pop push the previous element of the same\nrow. The k-th popped value is the answer. O((r + k) log r).\n",
+      "reference_solution": "import heapq\n\ndef kth_largest_rows(rows, k):\n    heap = [(-row[-1], i, len(row) - 1) for i, row in enumerate(rows) if row]\n    heapq.heapify(heap)\n    val = None\n    for _ in range(k):\n        neg, i, j = heapq.heappop(heap)\n        val = -neg\n        if j > 0:\n            heapq.heappush(heap, (-rows[i][j - 1], i, j - 1))\n    return val\n",
+      "brute_force": "def kth_largest_rows(rows, k):\n    allv = sorted((v for row in rows for v in row), reverse=True)\n    return allv[k - 1]\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        r = rng.choice([10, 10**4])\n        per = 10**5 // r\n        rows = [sorted(rng.randint(-10**9, 10**9) for _ in range(min(per, 10**4))) for _ in range(r)]\n        return {\"rows\": rows, \"k\": rng.randint(1, 10**4)}\n    r = rng.randint(1, 4 if size == \"small\" else 8)\n    rows = [sorted(rng.randint(-5, 5) for _ in range(rng.randint(0, 4 if size == \"small\" else 8))) for _ in range(r)]\n    if not any(rows):\n        rows[0] = [rng.randint(-5, 5)]\n    total = sum(len(x) for x in rows)\n    return {\"rows\": rows, \"k\": rng.randint(1, total)}\n",
+      "input_validator": "def valid(rows, k):\n    total = sum(len(r) for r in rows)\n    if not (1 <= len(rows) <= 10**4 and 1 <= total <= 10**5 and 1 <= k <= min(total, 10**4)):\n        return False\n    return all(len(r) <= 10**4 and all(-10**9 <= v <= 10**9 for v in r) and all(r[i] <= r[i + 1] for i in range(len(r) - 1)) for r in rows)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "rows": [
+              [
+                7
+              ]
+            ],
+            "k": 1
+          },
+          "why_tricky": "One score in total"
+        },
+        {
+          "args": {
+            "rows": [
+              [],
+              [
+                3
+              ],
+              []
+            ],
+            "k": 1
+          },
+          "why_tricky": "Empty rows around the only score"
+        },
+        {
+          "args": {
+            "rows": [
+              [
+                2,
+                2,
+                2
+              ],
+              [
+                2
+              ]
+            ],
+            "k": 4
+          },
+          "why_tricky": "All equal; k = total"
+        },
+        {
+          "args": {
+            "rows": [
+              [
+                1,
+                2,
+                3
+              ],
+              [
+                10
+              ]
+            ],
+            "k": 2
+          },
+          "why_tricky": "After the 10, the next largest is in another row"
+        },
+        {
+          "args": {
+            "rows": [
+              [
+                -9,
+                -1
+              ],
+              [
+                -5
+              ]
+            ],
+            "k": 3
+          },
+          "why_tricky": "Negatives; the smallest overall"
+        },
+        {
+          "args": {
+            "rows": [
+              [
+                -1000000000,
+                1000000000
+              ],
+              [
+                1000000000
+              ]
+            ],
+            "k": 2
+          },
+          "why_tricky": "Extreme values and duplicates across rows"
+        }
+      ],
+      "optimal_time": "O((r + k) log r)",
+      "optimal_space": "O(r)",
+      "hints": [
+        "Where in each row is its largest value?",
+        "The next largest overall is always the last not-yet-used element of some row.",
+        "Max-heap of each row's last element with its row and index; pop k times, pushing the element before each popped one."
+      ],
+      "followups": [
+        {
+          "question": "Why does each pop only need to push one new element?",
+          "key_points": [
+            "Only the row you popped from has a new candidate",
+            "Its next candidate is the element just before"
+          ]
+        },
+        {
+          "question": "How would this change if you wanted the k-th smallest?",
+          "key_points": [
+            "Start from the first element of each row",
+            "Use a min-heap",
+            "Push the next element after each pop"
+          ]
+        },
+        {
+          "question": "When would a binary search on the answer be better?",
+          "key_points": [
+            "When k is huge (close to the total)",
+            "Count values >= mid in each row with binary search",
+            "O(r log n log range)"
+          ]
+        },
+        {
+          "question": "Why do you store the row index in the heap tuple?",
+          "key_points": [
+            "To know which row to continue",
+            "Ties on value compare the next field, so it must be comparable"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 114.3,
+      "failures": [],
+      "tricky_expected": [
+        7,
+        3,
+        2,
+        3,
+        -9,
+        1000000000
+      ],
+      "example_outputs": [
+        9,
+        4
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  },
+  {
+    "candidate": {
+      "key": "kth-largest--top-k-frequent",
+      "base_slug": "kth-largest",
+      "twist_type": "output",
+      "twist_summary": "Return the k most frequent values instead of the k-th largest value.",
+      "title": "Most common values",
+      "difficulty": "medium",
+      "statement": "a lists the product IDs of today's orders. Return the k IDs ordered most often, sorted by count from highest\nto lowest; when counts tie, the smaller ID comes first.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "-10^9 ≤ a[i] ≤ 10^9",
+        "1 ≤ k ≤ number of distinct values in a"
+      ],
+      "signature": {
+        "name": "top_k_frequent",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "k",
+            "type": "int"
+          }
+        ],
+        "returns": "int[]"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              4,
+              1,
+              4,
+              2,
+              2,
+              4,
+              3
+            ],
+            "k": 2
+          },
+          "output": [
+            4,
+            2
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              6,
+              5,
+              6,
+              7
+            ],
+            "k": 2
+          },
+          "output": [
+            5,
+            6
+          ],
+          "explanation": "5 and 6 both appear twice; the smaller ID comes first."
+        }
+      ],
+      "approach": "Count with a hash map. Keep a min-heap of size k keyed by (count, -value) so the \"worst\" candidate is on top;\nfor each distinct value push and pop when the heap grows beyond k. Finally sort the k survivors by\n(-count, value). O(n + d log k) where d is the number of distinct values. (Bucket sort by count is another O(n)\napproach.)\n",
+      "reference_solution": "import heapq\nfrom collections import Counter\n\ndef top_k_frequent(a, k):\n    counts = Counter(a)\n    heap = []\n    for v, c in counts.items():\n        heapq.heappush(heap, (c, -v))\n        if len(heap) > k:\n            heapq.heappop(heap)\n    best = sorted(heap, key=lambda t: (-t[0], -t[1]))\n    return [-negv for _, negv in best]\n",
+      "brute_force": "def top_k_frequent(a, k):\n    counts = {}\n    for v in a:\n        counts[v] = counts.get(v, 0) + 1\n    order = sorted(counts, key=lambda v: (-counts[v], v))\n    return order[:k]\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        a = [rng.randint(-10**9, 10**9) if rng.random() < 0.3 else rng.randint(0, 1000) for _ in range(n)]\n        return {\"a\": a, \"k\": rng.randint(1, len(set(a)))}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    a = [rng.randint(-3, 3) for _ in range(n)]\n    return {\"a\": a, \"k\": rng.randint(1, len(set(a)))}\n",
+      "input_validator": "def valid(a, k):\n    return 1 <= len(a) <= 10**5 and 1 <= k <= len(set(a)) and all(-10**9 <= v <= 10**9 for v in a)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              9
+            ],
+            "k": 1
+          },
+          "why_tricky": "Single order"
+        },
+        {
+          "args": {
+            "a": [
+              3,
+              1,
+              2
+            ],
+            "k": 3
+          },
+          "why_tricky": "All counts equal: sorted by ID"
+        },
+        {
+          "args": {
+            "a": [
+              -1,
+              -1,
+              2,
+              2,
+              0
+            ],
+            "k": 2
+          },
+          "why_tricky": "Tie between a negative and a positive ID"
+        },
+        {
+          "args": {
+            "a": [
+              7,
+              7,
+              7,
+              1,
+              2,
+              3
+            ],
+            "k": 1
+          },
+          "why_tricky": "One clear winner"
+        },
+        {
+          "args": {
+            "a": [
+              5,
+              4,
+              4,
+              5,
+              3,
+              3
+            ],
+            "k": 2
+          },
+          "why_tricky": "Three-way tie, only two fit: 3 and 4 win"
+        },
+        {
+          "args": {
+            "a": [
+              1000000000,
+              -1000000000,
+              1000000000
+            ],
+            "k": 2
+          },
+          "why_tricky": "Extreme IDs"
+        }
+      ],
+      "optimal_time": "O(n + d log k)",
+      "optimal_space": "O(d)",
+      "hints": [
+        "First, how do you know how often each ID appears?",
+        "You only need the k best (count, ID) pairs. Which structure keeps the k best cheaply?",
+        "A min-heap of size k ordered so the worst candidate is on top; pop when it grows past k; sort the survivors at the end."
+      ],
+      "followups": [
+        {
+          "question": "Why a min-heap when you want the largest counts?",
+          "key_points": [
+            "The top is the weakest of the k kept",
+            "Easy to evict when a better one comes",
+            "Size stays k"
+          ]
+        },
+        {
+          "question": "Describe an O(n) approach.",
+          "key_points": [
+            "Bucket sort by count",
+            "Buckets 1..n",
+            "Walk from high counts down, sorting ties within a bucket"
+          ]
+        },
+        {
+          "question": "How did you encode the tie rule in the heap?",
+          "key_points": [
+            "Key (count, -ID)",
+            "Smaller count or larger ID is worse",
+            "So it is popped first"
+          ]
+        },
+        {
+          "question": "What if the data were a stream too large to store?",
+          "key_points": [
+            "Approximate counting (Count-Min sketch, heavy hitters)",
+            "Exact answers need the counts"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 195.6,
+      "failures": [],
+      "tricky_expected": [
+        [
+          9
+        ],
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          -1,
+          2
+        ],
+        [
+          7
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          1000000000,
+          -1000000000
+        ]
+      ],
+      "example_outputs": [
+        [
+          4,
+          2
+        ],
+        [
+          5,
+          6
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  },
+  {
+    "candidate": {
+      "key": "kth-largest--running",
+      "base_slug": "kth-largest",
+      "twist_type": "combine",
+      "twist_summary": "Report the k-th largest after every new value (a stream), combining heaps with a scan.",
+      "title": "K-th best so far",
+      "difficulty": "medium",
+      "statement": "Scores arrive one at a time: a[0], a[1], ... After each score arrives, report the k-th largest score seen so\nfar (counting duplicates separately), or -1 if fewer than k scores have arrived. Return the list of reports.\n",
+      "constraints": [
+        "1 ≤ n ≤ 10^5",
+        "1 ≤ k ≤ n",
+        "0 ≤ a[i] ≤ 10^9"
+      ],
+      "signature": {
+        "name": "running_kth",
+        "params": [
+          {
+            "name": "a",
+            "type": "int[]"
+          },
+          {
+            "name": "k",
+            "type": "int"
+          }
+        ],
+        "returns": "int[]"
+      },
+      "compare": "exact",
+      "examples": [
+        {
+          "args": {
+            "a": [
+              5,
+              1,
+              7,
+              3,
+              7
+            ],
+            "k": 2
+          },
+          "output": [
+            -1,
+            1,
+            5,
+            5,
+            7
+          ],
+          "explanation": null
+        },
+        {
+          "args": {
+            "a": [
+              4,
+              4
+            ],
+            "k": 1
+          },
+          "output": [
+            4,
+            4
+          ],
+          "explanation": null
+        }
+      ],
+      "approach": "Keep a min-heap of the k largest values seen so far. For each new value: if the heap has fewer than k items,\npush; else if the value is larger than the top, replace the top. Report the top once the heap holds k items,\notherwise -1. O(n log k).\n",
+      "reference_solution": "import heapq\n\ndef running_kth(a, k):\n    heap = []\n    out = []\n    for x in a:\n        if len(heap) < k:\n            heapq.heappush(heap, x)\n        elif x > heap[0]:\n            heapq.heapreplace(heap, x)\n        out.append(heap[0] if len(heap) == k else -1)\n    return out\n",
+      "brute_force": "def running_kth(a, k):\n    out = []\n    for i in range(len(a)):\n        seen = sorted(a[:i + 1], reverse=True)\n        out.append(seen[k - 1] if len(seen) >= k else -1)\n    return out\n",
+      "input_generator": "def gen(rng, size):\n    if size == \"max\":\n        n = 10**5\n        return {\"a\": [rng.randint(0, 10**9) for _ in range(n)], \"k\": rng.choice([1, 100, n // 2, n])}\n    n = rng.randint(1, 8 if size == \"small\" else 30)\n    return {\"a\": [rng.randint(0, 9) for _ in range(n)], \"k\": rng.randint(1, n)}\n",
+      "input_validator": "def valid(a, k):\n    return 1 <= len(a) <= 10**5 and 1 <= k <= len(a) and all(0 <= v <= 10**9 for v in a)\n",
+      "tricky_inputs": [
+        {
+          "args": {
+            "a": [
+              3
+            ],
+            "k": 1
+          },
+          "why_tricky": "Single score"
+        },
+        {
+          "args": {
+            "a": [
+              1,
+              2,
+              3
+            ],
+            "k": 3
+          },
+          "why_tricky": "k = n: only the last report is not -1"
+        },
+        {
+          "args": {
+            "a": [
+              9,
+              8,
+              7,
+              6
+            ],
+            "k": 2
+          },
+          "why_tricky": "Decreasing: new values never enter the heap"
+        },
+        {
+          "args": {
+            "a": [
+              2,
+              2,
+              2,
+              2
+            ],
+            "k": 2
+          },
+          "why_tricky": "Duplicates count separately"
+        },
+        {
+          "args": {
+            "a": [
+              0,
+              5,
+              0,
+              5
+            ],
+            "k": 2
+          },
+          "why_tricky": "Zero is a real score, different from -1"
+        },
+        {
+          "args": {
+            "a": [
+              1000000000,
+              0,
+              1000000000
+            ],
+            "k": 2
+          },
+          "why_tricky": "Extreme values"
+        }
+      ],
+      "optimal_time": "O(n log k)",
+      "optimal_space": "O(k)",
+      "hints": [
+        "Which scores could ever be the k-th largest later on?",
+        "Only the k largest seen so far matter; anything smaller is never needed again.",
+        "Min-heap of size k: its top is the k-th largest; replace the top when a bigger score arrives."
+      ],
+      "followups": [
+        {
+          "question": "Why is it safe to throw away a score smaller than the heap's top?",
+          "key_points": [
+            "Scores only get added",
+            "It is already below k larger scores",
+            "It can never rise into the top k"
+          ]
+        },
+        {
+          "question": "What changes if scores could also be removed?",
+          "key_points": [
+            "Discarded scores might matter again",
+            "Need a balanced BST / sorted container or two heaps with lazy deletion"
+          ]
+        },
+        {
+          "question": "How would you report the median after each score?",
+          "key_points": [
+            "Two heaps: a max-heap for the lower half and a min-heap for the upper half",
+            "Rebalance sizes",
+            "O(log n) per score"
+          ]
+        },
+        {
+          "question": "Why not sort after every score?",
+          "key_points": [
+            "O(n^2 log n) overall",
+            "The heap gives O(n log k)"
+          ]
+        }
+      ],
+      "source": "session"
+    },
+    "verification": {
+      "ok": true,
+      "random_cases": 300,
+      "examples_checked": 2,
+      "tricky_checked": 6,
+      "max_size_ms": 115.3,
+      "failures": [],
+      "tricky_expected": [
+        [
+          3
+        ],
+        [
+          -1,
+          -1,
+          1
+        ],
+        [
+          -1,
+          8,
+          8,
+          8
+        ],
+        [
+          -1,
+          2,
+          2,
+          2
+        ],
+        [
+          -1,
+          0,
+          0,
+          5
+        ],
+        [
+          -1,
+          0,
+          1000000000
+        ]
+      ],
+      "example_outputs": [
+        [
+          -1,
+          1,
+          5,
+          5,
+          7
+        ],
+        [
+          4,
+          4
+        ]
+      ],
+      "harness_version": "1"
+    },
+    "verified_at": "2026-12-14T23:27:31Z"
+  }
+]
