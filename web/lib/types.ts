@@ -66,6 +66,8 @@ export interface JudgeReview {
   confidence: "high" | "medium" | "low";
   placeholder?: boolean;
   approachSummary?: string;
+  approachScore?: number | null;
+  approachReason?: string;
 }
 
 export interface CodingProblemView {
@@ -81,6 +83,8 @@ export interface CodingProblemView {
   fullyCorrect: boolean | null;
   /** The live twist is still being written and checked. */
   preparing?: boolean;
+  /** Each follow-up answer as judged by the AI (0-10). */
+  assessments?: Assessment[];
 }
 
 export interface RoundOneResult {
@@ -297,8 +301,18 @@ export interface HintRequestResult {
   hintsUsed: number;
 }
 
+export interface Assessment {
+  question: string;
+  score: number;
+  verdict: "correct" | "partial" | "wrong" | "no_answer";
+  note: string;
+}
+
 export interface ChatReply {
   reply: string;
   followupIndex: number;
   followupsDone: boolean;
+  assessment: Assessment | null;
+  explanation: number | null;
+  score: number | null;
 }

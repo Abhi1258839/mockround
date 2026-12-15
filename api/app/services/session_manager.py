@@ -20,6 +20,7 @@ from app.config import Settings
 from app.content import Content
 from app.db.pool import Conn, Database
 from app.schemas import (
+    Assessment,
     ChatRequest,
     ChatResponse,
     CodingProblemView,
@@ -222,6 +223,7 @@ async def _coding_view(conn: Conn, rnd: asyncpg.Record) -> CodingView:
                 index=i,
                 problem=problem_view(v),
                 preparing=p.get("prep") == "pending",
+                assessments=[Assessment.model_validate(a) for a in p.get("fu_assess") or [] if a],
                 hints_used=p["hints_used"],
                 hints=list(v["hints"][: p["hints_used"]]),
                 submitted=s is not None,
@@ -369,7 +371,13 @@ async def submit_code(
         if req.problem_index != d["current"] or d["stage"] != "solve":
             raise SessionError(409, "This problem has already been submitted.")
         p = d["problems"][req.problem_index]
-        explanation = scoring.explanation_score(approach_given, 0)
+        p["approach_given"] = approach_given
+        p["followups"] = review.followups[: scoring.FOLLOWUPS_PER_PROBLEM]
+        p["fu_index"], p["fu_probes"], p["fu_done"] = 0, 0, not p["followups"]
+        # Live judge: the approach is graded by the judge now; each follow-up answer is judged as it comes.
+        p["approach_points"] = None if review.placeholder else review.approach_score
+        p["fu_assess"] = [None] * len(p["followups"])
+        explanation = round1.explanation_from_state(p)
         await conn.execute(
             "insert into public.code_submissions (round_id, variant_id, problem_index, language, code, hints_used, "
             "review, explanation, score, fully_correct) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
@@ -384,9 +392,6 @@ async def submit_code(
             scoring.problem_score(review, explanation, p["hints_used"]),
             review.fully_correct,
         )
-        p["approach_given"] = approach_given
-        p["followups"] = review.followups[: scoring.FOLLOWUPS_PER_PROBLEM]
-        p["fu_index"], p["fu_probes"], p["fu_done"] = 0, 0, not p["followups"]
         if p["followups"]:
             await round1.add_turn(
                 conn,
@@ -424,6 +429,7 @@ async def chat(
     user_turns = sum(1 for t in turns if t.speaker == "user")
     ai_lines: list[str] = []
     action = "probe"
+    assessment: interviewer.AssessOut | None = None
     try:
         if stage == "solve":
             if not turns:
@@ -451,17 +457,20 @@ async def chat(
                 )
             question = p["followups"][p["fu_index"]]
             current = _since_last(turns, question) + [interviewer.Turn(speaker="user", text=req.text)]
-            if llm is None or p.get("fu_probes", 0) >= 1:
+            if llm is None:
                 reply, action = "Okay.", "next"
             else:
-                kp: list[str] = next(
-                    (f.get("key_points", []) for f in problem.get("followups") or [] if f["question"] == question), []
+                # Every answer is judged before any points are given.
+                assessment = await interviewer.assess_followup(
+                    llm,
+                    question,
+                    problem,
+                    sub["code"] if sub else "",
+                    req.language,
+                    sub["review"] if sub else {},
+                    current,
                 )
-                review = sub["review"] if sub else {}
-                out = await interviewer.followup_reply(
-                    llm, question, kp, sub["code"] if sub else "", review.get("weak_spots_for_followups", []), current
-                )
-                reply, action = out.say, out.action
+                reply, action = assessment.say, assessment.action
     except LLMError as e:
         raise SessionError(503, e.user_message) from e
 
@@ -475,6 +484,11 @@ async def chat(
         for line in ai_lines:
             await round1.add_turn(conn, rnd["id"], "ai", line, t, sess["started_at"])
         await round1.add_turn(conn, rnd["id"], "user", req.text, t, sess["started_at"])
+        result: Assessment | None = None
+        if assessment is not None:
+            q = p["followups"][p["fu_index"]]
+            result = Assessment(question=q, score=assessment.score, verdict=assessment.verdict, note=assessment.note)
+            p.setdefault("fu_assess", [None] * len(p["followups"]))[p["fu_index"]] = result.model_dump()
         if stage == "solve":
             p["approach_given"] = True
         elif action == "probe" and p.get("fu_probes", 0) < 1:
@@ -490,7 +504,17 @@ async def chat(
                 reply = f"{reply} That's all my questions on this one.".strip()
         await round1.add_turn(conn, rnd["id"], "ai", reply, t, sess["started_at"])
         await conn.execute("update public.rounds set details = $1 where id = $2", d, rnd["id"])
-        return ChatResponse(reply=reply, followup_index=p.get("fu_index", 0), followups_done=bool(p.get("fu_done")))
+        explanation = score = None
+        if result is not None:
+            explanation, score = await round1.rescore(conn, rnd["id"], i, p)
+        return ChatResponse(
+            reply=reply,
+            followup_index=p.get("fu_index", 0),
+            followups_done=bool(p.get("fu_done")),
+            assessment=result,
+            explanation=explanation,
+            score=score,
+        )
 
 
 def _since_last(turns: list[interviewer.Turn], question: str) -> list[interviewer.Turn]:
@@ -545,7 +569,8 @@ async def _coding_result(conn: Conn, rnd: asyncpg.Record, cutoff: int) -> RoundO
 
 
 async def _grade_current_problem(db: Database, llm: LLM | None, user_id: UUID, session_id: UUID) -> float | None:
-    """Grade the approach + follow-up answers of the problem under review, outside any DB lock."""
+    """Explanation points of the problem under review, from the judged approach and judged follow-up answers.
+    None when the live judge wasn't used (no AI key): the count-based formula applies then."""
     async with db.service() as conn:
         sess = await _session_row(conn, session_id, user_id)
         if sess["status"] != "active" or sess["current_round"] != "coding":
@@ -553,14 +578,8 @@ async def _grade_current_problem(db: Database, llm: LLM | None, user_id: UUID, s
         rnd = await conn.fetchrow("select * from public.rounds where session_id = $1 and kind = 'coding'", session_id)
         if rnd is None or rnd["details"]["stage"] != "review":
             return None
-        i = rnd["details"]["current"]
-        p = rnd["details"]["problems"][i]
-        problem = await round1.served_problem(conn, p)
-        approach = await round1.load_turns(conn, rnd["id"], round1.topic(i, "solve"))
-        followups = await round1.load_turns(conn, rnd["id"], round1.topic(i, "followup"))
-    if not approach and not any(t.speaker == "user" for t in followups):
-        return None  # no live transcript (e.g. older clients): keep the count-based formula
-    return await round1.explanation_points(llm, problem, p, approach, followups)
+        p = rnd["details"]["problems"][rnd["details"]["current"]]
+    return round1.explanation_from_state(p) if p.get("approach_points") is not None else None
 
 
 async def advance(
