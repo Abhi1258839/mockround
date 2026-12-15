@@ -686,17 +686,33 @@ def _resume_compare(d: dict[str, Any]) -> dict[str, Any]:
     res = d.get("result") or {}
     if not res:
         return {}
-    out: dict[str, Any] = {"absolute": res.get("absolute")}
+    out: dict[str, Any] = {
+        "absolute": res.get("absolute"),
+        "groups": res.get("groups", []),
+        "college": res.get("college"),
+    }
+    weight = float(res.get("college_weight") or 0)
+    if res.get("college_factor") is not None and weight > 0:
+        out["college_max"] = round(weight * 100, 1)
+        out["college_points"] = round(weight * float(res["college_factor"]), 1)
+    answers = round((1 - weight) * 100) if out.get("college_max") else 100
     if res.get("relative") is not None:
         out.update(relative=res["relative"], peers=res.get("peers"), college_relative=res.get("college_relative"))
         out["compare_note"] = (
-            "50% rubric score + 50% compared with similar projects from past interviews for this role."
+            f"Your answers count {answers}%: half rubric, half compared with similar projects for this role."
         )
     else:
         out["compare_note"] = (
-            f"Comparison with other students unlocks after {res.get('min_needed', 50)} interviews for this role "
-            f"({res.get('others', 0)} so far). This score is the rubric score only."
+            f"Your answers count {answers}% (rubric only). Comparison with other students unlocks after "
+            f"{res.get('min_needed', 50)} interviews for this role ({res.get('others', 0)} so far)."
         )
+    if out.get("college_max"):
+        basis = (
+            "ranked against past students' colleges"
+            if res.get("college_factor_basis") == "relative"
+            else ("from a fixed scale by tier and NIRF rank until there is enough data")
+        )
+        out["compare_note"] += f" College factor: {basis}."
     return out
 
 

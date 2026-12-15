@@ -26,6 +26,8 @@
 
 - **Absolute (50%)**: the judge scores each claim on ownership, depth, clarity, honesty (25 each). Average over claims.
 - **Relative (50%)**: each judged claim is saved without names or resume text: project type, stack, what you claimed to build, college, score, reason, and an embedding (a list of 768 numbers that captures what the project is like). We find the 20 most similar past projects for your role and see what share of them you beat.
+- **College factor (15%, configurable)**: your college (tier IIT > NIT > IIIT > government > private, then NIRF rank) ranked against the colleges of past students for your role; a fixed scale until there's enough data. Shown as its own line, e.g. "College factor 12/15". Your answers are the other 85%.
+- Your answers are also compared within your college, your tier and each tier above ("IIT students: top 30%").
 - Until 50 other interviews exist for the role, the relative half is hidden and Round 3 = absolute only. The scorecard says how many there are so far.
 
 ## Run and test

@@ -155,9 +155,11 @@ async def test_full_interview_flow(client: httpx.AsyncClient, new_user: Any) -> 
     assert card["status"] == "ready"
     assert card["perRound"]["coding"]["score"] == 32 and card["perRound"]["coding"]["passed"] is False
     resume = card["perRound"]["resume"]
-    assert resume["score"] == 88 and resume["absolute"] == 88 and resume["relative"] is None  # 4 x (8 + 14/2 + 7)
+    # Rubric 88 (4 x (8 + 14/2 + 7)); no college entered = private, fixed factor 50 -> 7.5 of 15.
+    assert resume["absolute"] == 88 and resume["relative"] is None and resume["collegePoints"] == 7.5
+    assert resume["score"] == round(7.5 + 0.85 * 88)
     fund = card["perRound"]["fundamentals"]["score"]
-    assert card["overall"] == round(32 * 0.5 + fund * 0.3 + 88 * 0.2)
+    assert card["overall"] == round(32 * 0.5 + fund * 0.3 + resume["score"] * 0.2)
     assert any("DBMS" in f["text"] and f["href"].startswith("/practice?") for f in card["fixes"])
 
     home = (await client.get("/home", headers=h)).json()

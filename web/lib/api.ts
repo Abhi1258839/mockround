@@ -4,6 +4,7 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type {
   ChatReply,
+  CollegeOption,
   Experience,
   HintRequestResult,
   HomeView,
@@ -103,6 +104,7 @@ export const api = {
 
   saveResume: (id: string, content: ResumeContent) => request<ResumeInfo>("PUT", `/resumes/${id}`, content),
   parseResumeAgain: (id: string) => request<ResumeInfo>("POST", `/resumes/${id}/parse`),
+  colleges: () => request<CollegeOption[]>("GET", "/profile/colleges"),
   profile: () => request<Profile>("GET", "/profile"),
   saveProfile: (p: Profile) => request<Profile>("PUT", "/profile", p),
 

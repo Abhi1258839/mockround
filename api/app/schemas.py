@@ -299,6 +299,12 @@ class Moment(ApiModel):
     text: str
 
 
+class CompareGroup(ApiModel):
+    label: str
+    percentile: float
+    peers: int
+
+
 class RoundScore(ApiModel):
     score: float
     passed: bool | None = None
@@ -308,6 +314,10 @@ class RoundScore(ApiModel):
     college_relative: float | None = None
     peers: int | None = None
     compare_note: str | None = None
+    groups: list[CompareGroup] = []
+    college: str | None = None
+    college_points: float | None = None  # e.g. 12.3 of college_max
+    college_max: float | None = None
 
 
 class ScorecardView(ApiModel):
@@ -419,6 +429,14 @@ class ResumeContent(ApiModel):
 class Profile(ApiModel):
     name: str | None = None
     college: str | None = Field(default=None, max_length=120)
+    college_tier: str | None = None
+    college_listed: bool = False
+
+
+class CollegeOption(ApiModel):
+    name: str
+    tier: str
+    nirf_rank: int | None
 
 
 class ExperienceView(ApiModel):

@@ -1,0 +1,366 @@
+# Colleges for the Round 3 comparison: name, tier and NIRF 2025 Engineering rank (null = not in the top 100).
+# Tier order: iit > nit > iiit > govt > private. Tiers and ranks are comparison groups only: they never change
+# a student's own score. Source: NIRF India Rankings 2025, Engineering (nirfindia.org); update yearly.
+# Anything typed that isn't on this list counts as 'private' with no rank.
+source: NIRF 2025 Engineering
+colleges:
+- name: Indian Institute of Technology Madras
+  tier: iit
+  nirf_rank: 1
+- name: Indian Institute of Technology Delhi
+  tier: iit
+  nirf_rank: 2
+- name: Indian Institute of Technology Bombay
+  tier: iit
+  nirf_rank: 3
+- name: Indian Institute of Technology Kanpur
+  tier: iit
+  nirf_rank: 4
+- name: Indian Institute of Technology Kharagpur
+  tier: iit
+  nirf_rank: 5
+- name: Indian Institute of Technology Roorkee
+  tier: iit
+  nirf_rank: 6
+- name: Indian Institute of Technology Hyderabad
+  tier: iit
+  nirf_rank: 7
+- name: Indian Institute of Technology Guwahati
+  tier: iit
+  nirf_rank: 8
+- name: National Institute of Technology Tiruchirappalli
+  tier: nit
+  nirf_rank: 9
+- name: Indian Institute of Technology (BHU) Varanasi
+  tier: iit
+  nirf_rank: 10
+- name: Birla Institute of Technology and Science, Pilani
+  tier: private
+  nirf_rank: 11
+- name: Indian Institute of Technology Indore
+  tier: iit
+  nirf_rank: 12
+- name: National Institute of Technology Rourkela
+  tier: nit
+  nirf_rank: 13
+- name: SRM Institute of Science and Technology
+  tier: private
+  nirf_rank: 14
+- name: Indian Institute of Technology (ISM) Dhanbad
+  tier: iit
+  nirf_rank: 15
+- name: Vellore Institute of Technology
+  tier: private
+  nirf_rank: 16
+- name: National Institute of Technology Karnataka, Surathkal
+  tier: nit
+  nirf_rank: 17
+- name: Jadavpur University
+  tier: govt
+  nirf_rank: 18
+- name: Indian Institute of Technology Patna
+  tier: iit
+  nirf_rank: 19
+- name: Anna University
+  tier: govt
+  nirf_rank: 20
+- name: National Institute of Technology Calicut
+  tier: nit
+  nirf_rank: 21
+- name: Siksha 'O' Anusandhan
+  tier: private
+  nirf_rank: 22
+- name: Amrita Vishwa Vidyapeetham
+  tier: private
+  nirf_rank: 23
+- name: Jamia Millia Islamia
+  tier: govt
+  nirf_rank: 24
+- name: Indian Institute of Technology Gandhinagar
+  tier: iit
+  nirf_rank: 25
+- name: Indian Institute of Technology Mandi
+  tier: iit
+  nirf_rank: 26
+- name: Indian Institute of Technology Jodhpur
+  tier: iit
+  nirf_rank: 27
+- name: National Institute of Technology Warangal
+  tier: nit
+  nirf_rank: 28
+- name: Thapar Institute of Engineering and Technology
+  tier: private
+  nirf_rank: 29
+- name: Delhi Technological University
+  tier: govt
+  nirf_rank: 30
+- name: Chandigarh University
+  tier: private
+  nirf_rank: 31
+- name: Indian Institute of Technology Ropar
+  tier: iit
+  nirf_rank: 32
+- name: Kalasalingam Academy of Research and Education
+  tier: private
+  nirf_rank: 33
+- name: Aligarh Muslim University
+  tier: govt
+  nirf_rank: 34
+- name: Koneru Lakshmaiah Education Foundation
+  tier: private
+  nirf_rank: 35
+- name: Kalinga Institute of Industrial Technology
+  tier: private
+  nirf_rank: 36
+- name: Amity University, Noida
+  tier: private
+  nirf_rank: 37
+- name: International Institute of Information Technology Hyderabad
+  tier: iiit
+  nirf_rank: 38
+- name: Indian Institute of Technology Bhubaneswar
+  tier: iit
+  nirf_rank: 39
+- name: SASTRA Deemed University
+  tier: private
+  nirf_rank: 40
+- name: Institute of Chemical Technology, Mumbai
+  tier: govt
+  nirf_rank: 41
+- name: Malaviya National Institute of Technology Jaipur
+  tier: nit
+  nirf_rank: 42
+- name: UPES, Dehradun
+  tier: private
+  nirf_rank: 43
+- name: Visvesvaraya National Institute of Technology Nagpur
+  tier: nit
+  nirf_rank: 44
+- name: Saveetha Institute of Medical and Technical Sciences
+  tier: private
+  nirf_rank: 45
+- name: Symbiosis International, Pune
+  tier: private
+  nirf_rank: 46
+- name: Sri Sivasubramaniya Nadar College of Engineering
+  tier: private
+  nirf_rank: 47
+- name: Lovely Professional University
+  tier: private
+  nirf_rank: 48
+- name: National Institute of Technology Durgapur
+  tier: nit
+  nirf_rank: 49
+- name: National Institute of Technology Silchar
+  tier: nit
+  nirf_rank: 50
+- name: Birla Institute of Technology, Mesra
+  tier: private
+  nirf_rank: 51
+- name: Graphic Era University
+  tier: private
+  nirf_rank: 52
+- name: National Institute of Technology Patna
+  tier: nit
+  nirf_rank: 53
+- name: Indian Institute of Engineering Science and Technology, Shibpur
+  tier: govt
+  nirf_rank: 54
+- name: Dr. B R Ambedkar National Institute of Technology Jalandhar
+  tier: nit
+  nirf_rank: 55
+- name: Indian Institute of Technology Jammu
+  tier: iit
+  nirf_rank: 56
+- name: Indian Institute of Technology Tirupati
+  tier: iit
+  nirf_rank: 57
+- name: Manipal University Jaipur
+  tier: private
+  nirf_rank: 58
+- name: Manipal Institute of Technology
+  tier: private
+  nirf_rank: 59
+- name: Madan Mohan Malaviya University of Technology
+  tier: govt
+  nirf_rank: 60
+- name: Indian Institute of Space Science and Technology
+  tier: govt
+  nirf_rank: 61
+- name: Motilal Nehru National Institute of Technology Allahabad
+  tier: nit
+  nirf_rank: 62
+- name: Indraprastha Institute of Information Technology Delhi
+  tier: iiit
+  nirf_rank: 63
+- name: Indian Institute of Technology Palakkad
+  tier: iit
+  nirf_rank: 64
+- name: National Institute of Technology Delhi
+  tier: nit
+  nirf_rank: 65
+- name: Sardar Vallabhbhai National Institute of Technology Surat
+  tier: nit
+  nirf_rank: 66
+- name: Sathyabama Institute of Science and Technology
+  tier: private
+  nirf_rank: 67
+- name: PSG College of Technology
+  tier: private
+  nirf_rank: 68
+- name: International Institute of Information Technology Bangalore
+  tier: iiit
+  nirf_rank: 69
+- name: Netaji Subhas University of Technology
+  tier: govt
+  nirf_rank: 70
+- name: Banasthali Vidyapith
+  tier: private
+  nirf_rank: 71
+- name: Indian Institute of Technology Bhilai
+  tier: iit
+  nirf_rank: 72
+- name: National Institute of Technology Srinagar
+  tier: nit
+  nirf_rank: 73
+- name: University of Hyderabad
+  tier: govt
+  nirf_rank: 74
+- name: M. S. Ramaiah Institute of Technology
+  tier: private
+  nirf_rank: 75
+- name: Christ University
+  tier: private
+  nirf_rank: 76
+- name: Indian Institute of Technology Dharwad
+  tier: iit
+  nirf_rank: 77
+- name: Rajiv Gandhi Institute of Petroleum Technology
+  tier: govt
+  nirf_rank: 78
+- name: Sant Longowal Institute of Engineering and Technology
+  tier: govt
+  nirf_rank: 79
+- name: Vignan's Foundation for Science, Technology and Research
+  tier: private
+  nirf_rank: 80
+- name: Maulana Azad National Institute of Technology Bhopal
+  tier: nit
+  nirf_rank: 81
+- name: National Institute of Technology Jamshedpur
+  tier: nit
+  nirf_rank: 82
+- name: National Institute of Technology Meghalaya
+  tier: nit
+  nirf_rank: 83
+- name: Jain University
+  tier: private
+  nirf_rank: 84
+- name: National Institute of Technology Kurukshetra
+  tier: nit
+  nirf_rank: 85
+- name: National Institute of Technology Raipur
+  tier: nit
+  nirf_rank: 86
+- name: Vel Tech Rangarajan Dr. Sagunthala R&D Institute of Science and Technology
+  tier: private
+  nirf_rank: 87
+- name: Andhra University College of Engineering
+  tier: govt
+  nirf_rank: 88
+- name: Chitkara University
+  tier: private
+  nirf_rank: 89
+- name: COEP Technological University
+  tier: govt
+  nirf_rank: 90
+- name: SR University
+  tier: private
+  nirf_rank: 91
+- name: Defence Institute of Advanced Technology
+  tier: govt
+  nirf_rank: 92
+- name: Panjab University
+  tier: govt
+  nirf_rank: 93
+- name: Jawaharlal Nehru Technological University Hyderabad
+  tier: govt
+  nirf_rank: 94
+- name: C.V. Raman Global University
+  tier: private
+  nirf_rank: 95
+- name: ABV-Indian Institute of Information Technology and Management Gwalior
+  tier: iiit
+  nirf_rank: 96
+- name: National Institute of Technology Hamirpur
+  tier: nit
+  nirf_rank: 97
+- name: Pandit Deendayal Energy University
+  tier: private
+  nirf_rank: 98
+- name: National Institute of Technology Puducherry
+  tier: nit
+  nirf_rank: 99
+- name: Sri Krishna College of Engineering and Technology
+  tier: private
+  nirf_rank: 100
+- name: Indian Institute of Technology Goa
+  tier: iit
+  nirf_rank: null
+- name: Indian Institute of Information Technology Allahabad
+  tier: iiit
+  nirf_rank: null
+- name: Indian Institute of Information Technology Lucknow
+  tier: iiit
+  nirf_rank: null
+- name: Indian Institute of Information Technology, Design and Manufacturing Jabalpur
+  tier: iiit
+  nirf_rank: null
+- name: Indian Institute of Information Technology Guwahati
+  tier: iiit
+  nirf_rank: null
+- name: Indian Institute of Information Technology Sri City
+  tier: iiit
+  nirf_rank: null
+- name: Indian Institute of Information Technology Kota
+  tier: iiit
+  nirf_rank: null
+- name: Indian Institute of Information Technology Pune
+  tier: iiit
+  nirf_rank: null
+- name: National Institute of Technology Agartala
+  tier: nit
+  nirf_rank: null
+- name: National Institute of Technology Goa
+  tier: nit
+  nirf_rank: null
+- name: National Institute of Technology Uttarakhand
+  tier: nit
+  nirf_rank: null
+- name: National Institute of Technology Andhra Pradesh
+  tier: nit
+  nirf_rank: null
+- name: National Institute of Technology Sikkim
+  tier: nit
+  nirf_rank: null
+- name: National Institute of Technology Manipur
+  tier: nit
+  nirf_rank: null
+- name: National Institute of Technology Mizoram
+  tier: nit
+  nirf_rank: null
+- name: National Institute of Technology Nagaland
+  tier: nit
+  nirf_rank: null
+- name: National Institute of Technology Arunachal Pradesh
+  tier: nit
+  nirf_rank: null
+- name: Punjab Engineering College
+  tier: govt
+  nirf_rank: null
+- name: Veermata Jijabai Technological Institute
+  tier: govt
+  nirf_rank: null
+- name: Harcourt Butler Technical University
+  tier: govt
+  nirf_rank: null

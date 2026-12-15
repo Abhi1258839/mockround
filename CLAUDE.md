@@ -501,7 +501,7 @@ REST (JWT required unless marked public):
 | GET | /resumes/latest | parsed resume and parse status |
 | PUT | /resumes/{id} | save the student's corrections (Phase 5) |
 | POST | /resumes/{id}/parse | read the PDF again |
-| GET/PUT | /profile | name and college (college is used only for the Round 3 comparison) |
+| GET/PUT | /profile | name and college; GET /profile/colleges is the NIRF pick-list |
 | POST | /sessions/{id}/talk | Rounds 2 and 3: start, answer, skip topic, end (Phase 5; server-driven) |
 | POST | /sessions | create interview (role, difficulty, rounds, mode, language) |
 | GET | /sessions/{id} | current state |
@@ -617,7 +617,7 @@ An isolated sandbox (no network, CPU/memory/time limits, one throwaway container
 - For each claim, follow the 7-step ladder: **What** → **Your part** → **Why this choice** → **Trade-offs** → **Scale** ("what breaks at 10x?") → **Failure** ("what went wrong?") → **Check** (a concept question on a listed skill to see if it was really used).
 - Go deeper on vague answers; move on after 2–3 minutes per claim.
 - Judge scores ownership, depth, clarity, honesty ("I don't know" beats bluffing) from the transcript. Round 3 score out of 100.
-- **Score = 50% absolute + 50% relative (decided 15 Dec 2026, see docs/DECISIONS.md).** Absolute = the judge's rubric score. Relative = the student's percentile among the most similar past judged claims for the same role, found with pgvector over anonymised records (`resume_claim_records`: role, student-entered college, project type, stack, claimed ownership, score, reason, embedding; no names, contact details or raw resume text; server-only). Also shown: the percentile within the student's college (needs ≥ 5 peers). The relative part stays hidden, and Round 3 = absolute only, until about 50 interviews exist for the role (`RESUME_COMPARE_MIN_INTERVIEWS`). College is entered on the resume check screen with a note that it's only used for comparison.
+- **Score = 50% absolute + 50% relative (decided 15 Dec 2026, see docs/DECISIONS.md).** Absolute = the judge's rubric score. Relative = the student's percentile among the most similar past judged claims for the same role, found with pgvector over anonymised records (`resume_claim_records`: role, student-entered college, project type, stack, claimed ownership, score, reason, embedding; no names, contact details or raw resume text; server-only). Also shown: the percentile within the student's college (needs ≥ 5 peers). The relative part stays hidden, and Round 3 = absolute only, until about 50 interviews exist for the role (`RESUME_COMPARE_MIN_INTERVIEWS`). College is picked from `content/colleges.yaml` (tier IIT > NIT > IIIT > government > private, plus NIRF Engineering rank; unlisted = private). **College factor (owner's decision, 15 Dec 2026):** `RESUME_COLLEGE_WEIGHT` (default 15%) of Round 3 comes from the student's college, ranked against past students' colleges for the role (fixed tier/rank scale until enough data); the answers make up the rest. Shown on the scorecard as its own line. The answers' percentile is also shown within your college, your tier and each tier above.
 
 ---
 
@@ -717,6 +717,7 @@ LLM_MODEL_STRONG=gemini-3.8-flash
 TWIST_BUDGET_SECONDS=60
 LLM_MODEL_EMBED=gemini-embedding-001
 RESUME_COMPARE_MIN_INTERVIEWS=50
+RESUME_COLLEGE_WEIGHT=0.15
 STT_PROVIDER=
 STT_API_KEY=
 TTS_PROVIDER=

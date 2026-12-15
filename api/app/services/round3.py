@@ -18,6 +18,7 @@ from app.ai import resume_ai as ai
 from app.ai.interviewer import Turn
 from app.ai.llm import LLM, Embedder, LLMError
 from app.config import Settings
+from app.content import get_content
 from app.db.pool import Conn, Database
 from app.schemas import (
     ParsedResume,
@@ -273,7 +274,7 @@ async def judge_claim(db: Database, llm: LLM | None, embedder: Embedder | None, 
                 sess["user_id"],
                 index,
                 sess["role"],
-                college,
+                get_content().college(college),
                 claim,
                 j.total,
                 ai.scrub(j.reason),
@@ -312,11 +313,16 @@ async def close(conn: Conn, settings: Settings, sess: Any, rnd: Any) -> None:
         await conn.execute("update public.rounds set score = $1, ended_at = now() where id = $2", 40, rnd["id"])
         return
     absolute = round(sum(j["score"] for j in judged) / len(judged), 1) if judged else 0.0
-    cmp: dict[str, Any] = {"others": 0, "relative": None, "college_relative": None, "peers": 0}
-    if judged and not d.get("sample"):
-        college = await conn.fetchval("select college from public.profiles where id = $1", sess["user_id"])
+    cmp: dict[str, Any] = {"others": 0, "relative": None, "college_relative": None, "peers": 0, "groups": []}
+    weight = settings.resume_college_weight
+    if judged:
+        name = await conn.fetchval("select college from public.profiles where id = $1", sess["user_id"])
+        college = get_content().college(name)
         cmp = await compare.compare_session(conn, settings, sess["id"], sess["user_id"], sess["role"], college)
-    score = compare.combine(absolute, cmp["relative"])
+        cmp["college"] = college.name if college else None
+        cmp["college_tier"] = college.tier if college else None
+    score = compare.combine(absolute, cmp["relative"], cmp.get("college_factor"), weight)
+    cmp["college_weight"] = weight
     d["finished"] = True
     d["result"] = {"absolute": absolute, **cmp, "min_needed": settings.resume_compare_min_interviews}
     await conn.execute(

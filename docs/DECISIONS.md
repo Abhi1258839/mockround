@@ -299,5 +299,11 @@ Newest entries at the bottom of each phase.
 - **Alternatives:** Rubric only (CLAUDE.md 10 originally); comparing on college alone (too few peers per college).
 - **Trade-offs:** Early students' relative scores depend on who came before; the gate and the 50/50 split limit that. College is shown as context and never used as a filter for the main score. Sample-resume interviews and no-AI runs are not stored.
 
+### College: NIRF pick-list, tier comparison groups, and a college factor of 15% (owner's decision)
+- **Decision (owner, 15 Dec 2026):** College is picked from `content/colleges.yaml`: 120 colleges with tier (IIT > NIT > IIIT > government > private) and NIRF 2025 Engineering rank (the top 100, plus common IIITs and NITs outside it). Anything else is typed as "Other" and counts as private, unranked; no college entered counts the same. Round 3 = `RESUME_COLLEGE_WEIGHT` (default 0.15, max 0.3, 0 turns it off) × college factor + the rest × (50% rubric + 50% relative, or rubric only while the comparison is hidden). College factor 0–100 = the share of past students for the role whose college ranks below yours (tier, then NIRF rank); until 50 interviews exist it's a fixed scale (IIT 95, NIT 82, IIIT 78, government 65, private 50, plus up to 5 for a good NIRF rank). The answers' percentile is also shown within your college, your tier and each tier above (each needs at least 5 peers). The scorecard shows "College factor X/15" as its own line.
+- **Why:** The owner wants the score to reflect how recruiters weigh colleges, while keeping it visible and separate from the answers.
+- **Alternatives considered:** College as a comparison group only, with no points (fairer to students from lower-tier colleges; what the scorecard measures is then purely the answers).
+- **Trade-offs:** A student's college can move Round 3 by up to 15 points (3 points of the overall score at 20% round weight) regardless of their answers, and it's fixed for that student. Kept configurable and shown openly. Rankings need a yearly update.
+
 ### Errors module
 - **Decision:** `SessionError` moved to `app/services/errors.py` so the round modules don't import the session manager (no import cycles).

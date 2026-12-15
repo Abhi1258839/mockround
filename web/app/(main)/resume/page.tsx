@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { LoadState } from "@/components/ui/LoadState";
 import { api, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
-import type { ResumeContent, ResumeInfo, ResumeProject } from "@/lib/types";
+import type { CollegeOption, ResumeContent, ResumeInfo, ResumeProject } from "@/lib/types";
 
 const input =
   "min-h-11 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm focus:border-accent focus:outline-none";
@@ -223,21 +223,7 @@ function ResumeForm({
         />
       </Card>
 
-      <Card className="space-y-2">
-        <Eyebrow>College (optional)</Eyebrow>
-        <input
-          aria-label="College"
-          className={input}
-          placeholder="Your college"
-          value={college}
-          maxLength={120}
-          onChange={(e) => setCollege(e.target.value)}
-        />
-        <p className="text-xs text-muted">
-          Used only to compare your Round 3 answers with students from your college. It never lowers your score, and
-          other students never see your answers or projects.
-        </p>
-      </Card>
+      <CollegePicker value={college} onChange={setCollege} />
 
       {error && (
         <p role="alert" className="text-sm text-error">
@@ -254,5 +240,53 @@ function ResumeForm({
         </Button>
       </div>
     </>
+  );
+}
+
+const TIER_LABEL: Record<CollegeOption["tier"], string> = {
+  iit: "IIT",
+  nit: "NIT",
+  iiit: "IIIT",
+  govt: "Government",
+  private: "Private",
+};
+
+/** Pick your college from the NIRF list, or type another (it then counts as a private college). */
+function CollegePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const list = useApi(api.colleges);
+  const options = list.data ?? [];
+  const match = options.find((c) => c.name.toLowerCase() === value.trim().toLowerCase());
+  return (
+    <Card className="space-y-2">
+      <Eyebrow>College</Eyebrow>
+      <input
+        aria-label="College"
+        list="college-options"
+        className={input}
+        placeholder="Start typing, e.g. National Institute of Technology Warangal"
+        value={value}
+        maxLength={120}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <datalist id="college-options">
+        {options.map((c) => (
+          <option key={c.name} value={c.name}>
+            {TIER_LABEL[c.tier]}
+            {c.nirfRank ? ` · NIRF #${c.nirfRank}` : ""}
+          </option>
+        ))}
+      </datalist>
+      {value.trim() && (
+        <p className="text-sm text-muted">
+          {match
+            ? `${TIER_LABEL[match.tier]}${match.nirfRank ? ` · NIRF 2025 Engineering rank ${match.nirfRank}` : " · not in the NIRF top 100"}`
+            : "Not on our list, so it counts as a private college with no NIRF rank."}
+        </p>
+      )}
+      <p className="text-xs text-muted">
+        Your college is part of your Round 3 score (the scorecard shows exactly how many points), and it sets who you are
+        compared with: your college, your tier, and the tiers above it. Other students never see your answers or projects.
+      </p>
+    </Card>
   );
 }

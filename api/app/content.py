@@ -33,11 +33,33 @@ class Role:
     subjects: dict[str, float]
 
 
+TIERS = ("iit", "nit", "iiit", "govt", "private")  # best first
+TIER_LABEL = {"iit": "IIT", "nit": "NIT", "iiit": "IIIT", "govt": "government college", "private": "private college"}
+
+
+@dataclass(frozen=True)
+class College:
+    name: str
+    tier: str
+    nirf_rank: int | None
+
+
 @dataclass(frozen=True)
 class Content:
     roles: dict[str, Role]
     topics: dict[str, list[Topic]]  # subject -> topics
     sample_resume: dict[str, Any]
+    colleges: tuple[College, ...] = ()
+
+    def college(self, name: str | None) -> College | None:
+        """The listed college for a typed name (case/spacing ignored). Unlisted names count as private, unranked."""
+        key = " ".join((name or "").lower().split())
+        if not key:
+            return None
+        for c in self.colleges:
+            if " ".join(c.name.lower().split()) == key:
+                return c
+        return College(name=" ".join((name or "").split()), tier="private", nirf_rank=None)
 
     def role(self, role_id: str) -> Role | None:
         return self.roles.get(role_id)
@@ -73,7 +95,11 @@ def load_content(directory: Path) -> Content:
             for t in doc["topics"]
         ]
     sample = yaml.safe_load((directory / "sample_resume.yaml").read_text())
-    return Content(roles=roles, topics=topics, sample_resume=sample)
+    colleges: tuple[College, ...] = ()
+    if (directory / "colleges.yaml").exists():
+        doc = yaml.safe_load((directory / "colleges.yaml").read_text())
+        colleges = tuple(College(c["name"], c["tier"], c.get("nirf_rank")) for c in doc["colleges"])
+    return Content(roles=roles, topics=topics, sample_resume=sample, colleges=colleges)
 
 
 @lru_cache

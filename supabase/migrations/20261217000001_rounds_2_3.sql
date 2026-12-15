@@ -34,3 +34,8 @@ create index if not exists resume_claim_records_emb_idx
   on public.resume_claim_records using hnsw (embedding extensions.vector_cosine_ops);
 alter table public.resume_claim_records enable row level security;
 revoke all on public.resume_claim_records from anon, authenticated;
+
+-- College tier and NIRF rank for the comparison groups and the college factor (15 Dec 2026).
+alter table public.resume_claim_records add column if not exists college_tier text;
+alter table public.resume_claim_records add column if not exists college_rank int;
+create index if not exists resume_claim_records_tier_idx on public.resume_claim_records (role, college_tier);

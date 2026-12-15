@@ -199,6 +199,14 @@ export interface ResumeInfo {
 export interface Profile {
   name: string | null;
   college: string | null;
+  collegeTier?: string | null;
+  collegeListed?: boolean;
+}
+
+export interface CollegeOption {
+  name: string;
+  tier: "iit" | "nit" | "iiit" | "govt" | "private";
+  nirfRank: number | null;
 }
 
 export type TalkAction = "start" | "answer" | "skip" | "end";
@@ -240,6 +248,11 @@ export interface RoundScore {
   collegeRelative?: number | null;
   peers?: number | null;
   compareNote?: string | null;
+  /** Percentile of the student's answers within each comparison group. */
+  groups?: { label: string; percentile: number; peers: number }[];
+  college?: string | null;
+  collegePoints?: number | null;
+  collegeMax?: number | null;
 }
 
 export interface ScorecardView {

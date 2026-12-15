@@ -76,6 +76,23 @@ def test_percentile_and_combine() -> None:
     assert compare.norm_college("  IIT   Test ") == "iit test"
 
 
+def test_college_factor_and_lookup() -> None:
+    content = load_content(ROOT / "content")
+    iitm = content.college("indian institute of technology  madras")
+    assert iitm is not None and iitm.tier == "iit" and iitm.nirf_rank == 1
+    other = content.college("Some Local College")
+    assert other is not None and other.tier == "private" and other.nirf_rank is None
+    assert compare.fixed_college_factor(iitm) == 100
+    assert compare.fixed_college_factor(other) == 50
+    nit = content.college("National Institute of Technology Warangal")
+    assert (
+        compare.relative_college_factor(nit, [compare.college_key("iit", 5), compare.college_key("private", None)])
+        == 50
+    )
+    assert compare.combine(80, None, 100, 0.15) == round(15 + 0.85 * 80, 1)
+    assert compare.combine(80, None, None, 0.15) == 80
+
+
 def test_scrub_removes_contact_details() -> None:
     assert "@" not in resume_ai.scrub("mail me at a.b@x.com or +91 98765 43210, see https://x.dev/p")
 
@@ -133,7 +150,7 @@ class FakeEmbedder:
         return [[1.0] + [0.0] * 767 for _ in texts]
 
 
-async def run_user(client: httpx.AsyncClient, h: dict[str, str]) -> dict[str, Any]:
+async def run_user(client: httpx.AsyncClient, h: dict[str, str], college: str) -> dict[str, Any]:
     r = await client.post("/resumes", headers=h, files={"file": ("cv.pdf", b"%PDF-1.4\n", "application/pdf")})
     assert r.status_code == 201, r.text
     for _ in range(100):
@@ -148,9 +165,8 @@ async def run_user(client: httpx.AsyncClient, h: dict[str, str]) -> dict[str, An
     project["name"] = "Study Copilot v2"
     r = await client.put(f"/resumes/{info['id']}", headers=h, json=info["content"])
     assert r.status_code == 200 and r.json()["confirmed"]
-    assert (await client.put("/profile", headers=h, json={"college": "  Test  College "})).json()["college"] == (
-        "Test College"
-    )
+    profile = (await client.put("/profile", headers=h, json={"college": college})).json()
+    assert profile["college"] == " ".join(college.split())
 
     s = (
         await client.post("/sessions", headers=h, json={"role": "sde-intern", "rounds": ["fundamentals", "resume"]})
@@ -199,19 +215,26 @@ async def test_rounds_2_and_3_with_ai_and_comparison(
     monkeypatch.setattr(settings, "resume_compare_min_interviews", 1)
     monkeypatch.setattr(settings, "resume_college_min_peers", 1)
 
-    _, a = await new_user()
-    first = await run_user(client, a)
+    ua, a = await new_user()
+    first = await run_user(client, a, "  Test  College ")
     r = first["perRound"]["resume"]
-    # No other interviews yet: rubric score only, comparison hidden.
-    assert r["absolute"] == 80 and r["score"] == 80 and r["relative"] is None and "unlocks" in r["compareNote"]
+    # No other interviews yet: rubric only for the answers (85%); unlisted college = private, fixed 50 -> 7.5/15.
+    assert r["absolute"] == 80 and r["relative"] is None and "unlocks" in r["compareNote"]
+    assert r["collegePoints"] == 7.5 and r["collegeMax"] == 15 and r["score"] == round(7.5 + 0.85 * 80)
 
-    _, b = await new_user()
-    second = await run_user(client, b)
+    ub, b = await new_user()
+    second = await run_user(client, b, "National Institute of Technology Warangal")
     r = second["perRound"]["resume"]
-    # Same score as the one similar past claim: 50th percentile. 50% rubric + 50% relative.
-    assert r["absolute"] == 80 and r["relative"] == 50 and r["collegeRelative"] == 50 and r["score"] == 65
+    # Same score as the one similar past claim: 50th percentile. NIT ranks above the one past (private)
+    # college: college factor 100 -> 15/15. Score = 15 + 0.85 x (0.5 x 80 + 0.5 x 50).
+    assert r["absolute"] == 80 and r["relative"] == 50 and r["collegePoints"] == 15
+    assert r["score"] == round(15 + 0.85 * 65)
+    assert r["groups"] == [{"label": "Similar projects overall", "percentile": 50, "peers": 1}]
 
     conn = await asyncpg.connect(database_url)
-    rows = await conn.fetch("select college, ownership, reason from public.resume_claim_records")
+    rows = await conn.fetch(
+        "select college, ownership, reason from public.resume_claim_records where user_id = any($1::uuid[])", [ua, ub]
+    )
     await conn.close()
-    assert rows and all(x["college"] == "test college" and "@" not in x["ownership"] for x in rows)
+    assert rows and all("@" not in x["ownership"] for x in rows)
+    assert {x["college"] for x in rows} == {"test college", "national institute of technology warangal"}

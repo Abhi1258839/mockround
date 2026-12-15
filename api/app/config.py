@@ -4,6 +4,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -58,6 +59,9 @@ class Settings(BaseSettings):
     resume_compare_min_interviews: int = 50
     resume_compare_neighbours: int = 20
     resume_college_min_peers: int = 5
+    # Share of the Round 3 score that comes from the student's college (tier + NIRF rank), set by the
+    # owner on 15 Dec 2026. 0 turns it off. Shown on the scorecard as its own line.
+    resume_college_weight: float = Field(default=0.15, ge=0.0, le=0.3)
 
     @property
     def cors_origin_list(self) -> list[str]:
