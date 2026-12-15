@@ -26,13 +26,9 @@ class SupabaseStorage:
     def _headers(self) -> dict[str, str]:
         if not self.key:
             raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY is not set")
-        headers = {"apikey": self.key}
-        # New-style secret keys (sb_secret_...) are not JWTs: sent as a Bearer token Storage rejects them
-        # ("Invalid Compact JWS"). With only the apikey header, Supabase's gateway signs the request as
-        # service_role itself. Old JWT-style service_role keys still go in Authorization as before.
-        if not self.key.startswith("sb_"):
-            headers["Authorization"] = f"Bearer {self.key}"
-        return headers
+        # Storage requires an Authorization header. Like supabase-js, send the key in both headers: the
+        # gateway swaps a new-style secret key (sb_secret_...) for a service_role token itself.
+        return {"apikey": self.key, "Authorization": f"Bearer {self.key}"}
 
     async def _ensure_bucket(self, client: httpx.AsyncClient, bucket: str) -> None:
         r = await client.post(

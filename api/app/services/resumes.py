@@ -56,9 +56,10 @@ async def upload_resume(
     path = f"{user_id}/{uuid.uuid4()}.pdf"
     try:
         await storage.upload(BUCKET, path, data, "application/pdf")
-    except (httpx.HTTPError, RuntimeError) as e:
-        log.exception("resume upload failed")
-        raise SessionError(502, "Couldn't store your resume right now. Try again in a minute.") from e
+    except (httpx.HTTPError, RuntimeError):
+        # Keeping the PDF file is only needed for "read it again"; parsing uses the bytes we already have,
+        # so a storage problem must not block the student.
+        log.exception("resume file storage failed; parsing from the uploaded bytes anyway")
     safe_name = (file_name or "resume.pdf").replace("/", "_")[-120:]
     async with db.service() as conn:
         await conn.execute(
