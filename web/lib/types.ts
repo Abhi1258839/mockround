@@ -53,7 +53,7 @@ export interface Trace {
   note: string;
 }
 
-/** Judge output, CLAUDE.md section 8.3. `placeholder` is true until the real judge arrives (Phase 4). */
+/** Judge output, CLAUDE.md section 8.3. `placeholder` is true when the server has no AI key set. */
 export interface JudgeReview {
   traces: Trace[];
   correctness: RubricPart;
@@ -65,6 +65,7 @@ export interface JudgeReview {
   fullyCorrect: boolean;
   confidence: "high" | "medium" | "low";
   placeholder?: boolean;
+  approachSummary?: string;
 }
 
 export interface CodingProblemView {
@@ -78,6 +79,8 @@ export interface CodingProblemView {
   explanation: number | null;
   score: number | null;
   fullyCorrect: boolean | null;
+  /** The live twist is still being written and checked. */
+  preparing?: boolean;
 }
 
 export interface RoundOneResult {
@@ -292,4 +295,10 @@ export interface NewExperience {
 export interface HintRequestResult {
   hint: string;
   hintsUsed: number;
+}
+
+export interface ChatReply {
+  reply: string;
+  followupIndex: number;
+  followupsDone: boolean;
 }

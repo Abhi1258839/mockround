@@ -39,7 +39,7 @@ At the end: a scorecard with per-round scores, what went well, what to fix, and 
 | Realtime | WebSockets (FastAPI) | Live interviewer conversation, streaming text and audio |
 | Background jobs | Celery + Redis | Scorecard generation, resume parsing, problem-bank generation |
 | Session state | Redis | Live interview state, so any API instance can serve a session |
-| LLM | Provider-agnostic wrapper (default: Anthropic Claude) | Fast model for conversation, stronger model for judging |
+| LLM | Provider-agnostic wrapper (default: Google Gemini API, free tier; decided 15 Dec 2026, see docs/DECISIONS.md) | Fast model for conversation, stronger model for judging. No paid LLM spend: design for free-tier rate limits (few calls per turn, retries with backoff) |
 | Speech-to-text / text-to-speech | Provider-agnostic, streaming (configured by env) | Voice is added in Phase 6; text mode works first |
 | Monitoring | Sentry + structured JSON logs | Errors, latency and cost visible |
 | Hosting | Vercel (web), Railway or Render (API + worker), managed Redis | Cheap, simple |
@@ -705,9 +705,11 @@ SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
 DATABASE_URL=
 REDIS_URL=redis://localhost:6379/0
-ANTHROPIC_API_KEY=
-LLM_MODEL_FAST=
-LLM_MODEL_STRONG=
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=
+LLM_MODEL_FAST=gemini-3.5-flash-lite
+LLM_MODEL_STRONG=gemini-3.8-flash
+TWIST_BUDGET_SECONDS=60
 STT_PROVIDER=
 STT_API_KEY=
 TTS_PROVIDER=
@@ -742,7 +744,7 @@ When there is a real choice, give me 2–3 options with trade-offs and let me pi
 - [ ] **Phase 1 — Frontend with fake data.** All screens in section 3 (Home, Setup, Coding, Review, Round result, Fundamentals, Resume, Scorecard, Progress, Practice). Monaco editor working. Text-mode interviewer panel with scripted fake replies. Timers, hints counter, round navigation with local state.
 - [ ] **Phase 2 — Backend, database, login, deploy.** Supabase schema + RLS, FastAPI REST endpoints with seed data, Google login, frontend on real API, deployed (Vercel + Railway/Render). Live link.
 - [ ] **Phase 3 — Problem bank.** `bank/` tooling: 150 base problems in our own words, variant generation, Docker-sandbox verification, tricky inputs, loading verified variants into the DB (the base and fallback for live twists). Report counts, discard rate and cost.
-- [ ] **Phase 4 — Round 1 live.** WebSocket session, Redis session state, streaming text interviewer, live problem twists with the dry-run check and verified fallback (section 8.1), approach question, code snapshots, hints, sharp AI judge (section 8.3), follow-ups, scoring, cutoff, round result.
+- [x] **Phase 4 — Round 1 live.** (Done 15 Dec 2026 with Gemini free tier, REST turns instead of WebSocket and Postgres state instead of Redis; see docs/phases/phase-4.md for what was deferred.) WebSocket session, Redis session state, streaming text interviewer, live problem twists with the dry-run check and verified fallback (section 8.1), approach question, code snapshots, hints, sharp AI judge (section 8.3), follow-ups, scoring, cutoff, round result.
 - [ ] **Phase 5 — Rounds 2 and 3.** Role/topic content files, depth-ladder interviewer + judge, resume upload + parsing + correction screen, 7-step resume ladder, topic_scores.
 - [ ] **Phase 6 — Voice.** Streaming speech-to-text and text-to-speech over the WebSocket, interruption handling, mic check, latency measurement; text mode stays as fallback.
 - [ ] **Phase 7 — Scorecard, progress, community.** Scorecard worker, moments with timestamps, filler words, readiness, progress charts, practice mode, Experiences with moderation, batch insights.

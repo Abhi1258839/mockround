@@ -3,6 +3,7 @@
 
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type {
+  ChatReply,
   Experience,
   HintRequestResult,
   HomeView,
@@ -103,6 +104,8 @@ export const api = {
     request<HintRequestResult>("POST", `/sessions/${id}/hint`, { problemIndex }),
   submit: (id: string, body: { problemIndex: number; language: Language; code: string; approachGiven: boolean }) =>
     request<JudgeReview>("POST", `/sessions/${id}/submit`, body),
+  chat: (id: string, body: { problemIndex: number; text: string; code?: string; language?: Language }) =>
+    request<ChatReply>("POST", `/sessions/${id}/chat`, body),
   next: (id: string, body: NextRequest = {}) => request<SessionView>("POST", `/sessions/${id}/next`, body),
   scorecard: (id: string) => request<ScorecardView>("GET", `/sessions/${id}/scorecard`),
 };

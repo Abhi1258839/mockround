@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
+from app.ai.llm import LLM
 from app.config import Settings, get_settings
 from app.content import Content, get_content
 from app.db.pool import Database
@@ -20,7 +21,13 @@ def get_storage(request: Request) -> Storage:
     return storage
 
 
+def get_llm(request: Request) -> LLM | None:
+    llm: LLM | None = getattr(request.app.state, "llm", None)
+    return llm
+
+
 Db = Annotated[Database, Depends(get_db)]
 Store = Annotated[Storage, Depends(get_storage)]
 Config = Annotated[Settings, Depends(get_settings)]
 ContentDep = Annotated[Content, Depends(get_content)]
+LlmDep = Annotated[LLM | None, Depends(get_llm)]

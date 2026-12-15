@@ -80,6 +80,7 @@ class JudgeReview(ApiModel):
     followups: list[str]
     fully_correct: bool
     confidence: Literal["high", "medium", "low"]
+    approach_summary: str = ""
     placeholder: bool = False
 
 
@@ -94,6 +95,7 @@ class CodingProblemView(ApiModel):
     explanation: float | None = None
     score: float | None = None
     fully_correct: bool | None = None
+    preparing: bool = False  # the live twist is still being written and checked
 
 
 class RoundOneResult(ApiModel):
@@ -212,6 +214,19 @@ class SubmitRequest(ApiModel):
     language: Language
     code: str = Field(max_length=50_000)
     approach_given: bool = False
+
+
+class ChatRequest(ApiModel):
+    problem_index: int = Field(ge=0, le=1)
+    text: str = Field(min_length=1, max_length=2000)
+    code: str = Field(default="", max_length=50_000)
+    language: Language = "cpp"
+
+
+class ChatResponse(ApiModel):
+    reply: str
+    followup_index: int = 0
+    followups_done: bool = False
 
 
 class FundamentalsTopicResult(ApiModel):
