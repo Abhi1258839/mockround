@@ -307,3 +307,12 @@ Newest entries at the bottom of each phase.
 
 ### Errors module
 - **Decision:** `SessionError` moved to `app/services/errors.py` so the round modules don't import the session manager (no import cycles).
+
+### LLM provider: Ollama Cloud instead of Gemini (15 Dec 2026)
+- **Decision:** `LLM_PROVIDER=ollama` is the default. `OllamaLLM` calls Ollama's native `POST /api/chat` (`https://ollama.com` with `Authorization: Bearer $OLLAMA_API_KEY`, or a self-hosted server via `OLLAMA_BASE_URL`) with `format: "json"`, the same one-repair-attempt Pydantic validation and retries as before. Models: `gpt-oss:20b` for the interviewer (fast tier, low reasoning) and `gpt-oss:120b` for twists, checker and judges (strong tier, medium reasoning). Gemini stays selectable with `LLM_PROVIDER=gemini`.
+- **Why:** The Gemini free-tier daily quota ran out. gpt-oss models are the cheapest on Ollama's price list (per 1M tokens, Dec 2026: 20b $0.07 in / $0.30 out; 120b $0.15 in / $0.60 out) and follow JSON instructions well.
+- **Cost and limits (checked 15 Dec 2026):** Ollama Cloud is not unlimited. Since 31 Aug 2026 the free plan has a small monthly starter allowance on a set of starter models, then pay-as-you-go per token; Pro is $20/month with $60 of credits. 3 concurrent requests on free/pay-as-you-go/Pro (`LLM_MAX_CONCURRENCY=3` matches). A used-up allowance (HTTP 402, or 429 mentioning a usage limit or credits) is not retried and the student sees a clear message. Running models on your own hardware is unlimited.
+- **Embeddings:** Ollama Cloud lists no embedding models, so the Round 3 comparison keeps Gemini's embeddings when `GEMINI_API_KEY` is set (a separate quota from chat), or uses an Ollama embedding model on a self-hosted server when `OLLAMA_EMBED_MODEL` is set (e.g. `embeddinggemma`, 768 dims, same column size). With neither, records are stored without a vector and Round 3 uses the rubric score, which is already the case below 50 interviews per role. Vectors from different embedding models are not comparable even at the same size, so switching embedders means re-embedding stored `resume_claim_records` (or clearing their `embedding` column).
+- **Alternatives:** OpenAI-compatible `/v1` endpoint (same thing, but the native API lets us set gpt-oss reasoning effort); Groq or OpenRouter free tiers (also rate-limited).
+- **Trade-offs:** Real per-token cost after the starter allowance; gpt-oss output quality on the judge has not been measured yet (Phase 8 evals).
+

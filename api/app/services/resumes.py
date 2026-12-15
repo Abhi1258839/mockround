@@ -1,4 +1,4 @@
-"""Resume upload, parsing (PDF -> text -> Gemini -> projects/skills/claims) and the correction screen.
+"""Resume upload, parsing (PDF -> text -> LLM -> projects/skills/claims) and the correction screen.
 
 Parsing runs as a background task after upload (Phase 5 keeps it in the API process like the Phase 4
 twists; a Celery worker is the scale-up path). The student checks and corrects the result before the

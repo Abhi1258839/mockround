@@ -4,10 +4,14 @@ Everything in the app calls ``LLM.json(...)``: a system prompt, a user prompt, a
 the answer, and a tier ("fast" for conversation, "strong" for twists and judging). The answer is
 always JSON validated by Pydantic; one repair attempt is made if the model returns bad JSON.
 
-The default provider is Google Gemini over its REST API (no SDK dependency, just httpx), designed
-for the free tier: few calls per turn, a small concurrency cap, and retries with backoff that honour
-the server's ``retryDelay`` on 429. A daily quota error is not retried (it won't recover until
-midnight Pacific time).
+Two providers, both over plain REST with httpx (no SDK dependency):
+
+- ``ollama`` (default since 15 Dec 2026): Ollama Cloud's ``/api/chat`` with an API key, or a self-hosted
+  Ollama server (set ``OLLAMA_BASE_URL``, no key needed).
+- ``gemini``: Google Gemini's REST API.
+
+Both use few calls per turn, a small concurrency cap and retries with backoff. A used-up quota or
+credit balance is not retried, since it won't recover in seconds.
 """
 
 from __future__ import annotations
@@ -44,11 +48,12 @@ class LLMError(Exception):
 
 
 class LLMQuotaError(LLMError):
-    def __init__(self, message: str) -> None:
-        super().__init__(
-            message,
-            "Today's free AI quota is used up. It resets at midnight US Pacific time (1:30 PM in India).",
-        )
+    def __init__(
+        self,
+        message: str,
+        user_message: str = "Today's free AI quota is used up. It resets at midnight US Pacific time (1:30 PM in India).",
+    ) -> None:
+        super().__init__(message, user_message)
 
 
 def prompt(name: str) -> str:
@@ -172,6 +177,108 @@ class GeminiLLM:
                 raise LLMError(f"invalid JSON from {model}: {e2}") from e2
 
 
+@dataclass
+class OllamaLLM:
+    """Ollama's native chat API: Ollama Cloud (https://ollama.com, Bearer API key) or a self-hosted server."""
+
+    api_key: str
+    model_fast: str
+    model_strong: str
+    base_url: str = "https://ollama.com"
+    timeout: float = 60.0
+    max_concurrency: int = 3
+    max_attempts: int = 4
+    transport: httpx.AsyncBaseTransport | None = None
+    usage: Usage = field(default_factory=Usage)
+
+    def __post_init__(self) -> None:
+        self._sem = asyncio.Semaphore(self.max_concurrency)
+
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+
+    async def _chat(self, model: str, messages: list[dict[str, str]], temperature: float, tier: Tier) -> str:
+        body: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "format": "json",
+            "options": {"temperature": temperature},
+        }
+        if model.startswith("gpt-oss"):
+            # gpt-oss always reasons; keep it short for chat and a little deeper for judging.
+            body["think"] = "medium" if tier == "strong" else "low"
+        url = f"{self.base_url.rstrip('/')}/api/chat"
+        last = ""
+        async with self._sem, httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+            for attempt in range(self.max_attempts):
+                t0 = time.monotonic()
+                try:
+                    r = await client.post(url, json=body, headers=self._headers())
+                except httpx.HTTPError as e:
+                    last = f"network: {e!r}"
+                    await asyncio.sleep(self._backoff(attempt))
+                    continue
+                if r.status_code == 200:
+                    data = r.json()
+                    self.usage.calls += 1
+                    self.usage.tokens_in += int(data.get("prompt_eval_count") or 0)
+                    self.usage.tokens_out += int(data.get("eval_count") or 0)
+                    log.info(
+                        "llm call model=%s ms=%d in=%s out=%s",
+                        model,
+                        (time.monotonic() - t0) * 1000,
+                        data.get("prompt_eval_count"),
+                        data.get("eval_count"),
+                    )
+                    text = str((data.get("message") or {}).get("content") or "")
+                    if text.strip():
+                        return text
+                    last = f"empty answer: {json.dumps(data)[:300]}"
+                    continue
+                last = f"{r.status_code}: {r.text[:500]}"
+                low = r.text.lower()
+                if r.status_code == 402 or (r.status_code == 429 and ("usage limit" in low or "credit" in low)):
+                    raise LLMQuotaError(
+                        last,
+                        "The AI usage allowance for this server is used up. Try again later, or ask the owner to add credits.",
+                    )
+                if r.status_code in (429, 500, 502, 503, 504):
+                    await asyncio.sleep(self._backoff(attempt))
+                    continue
+                break  # 400/401/403/404: retrying won't help
+        log.warning("llm call failed model=%s %s", model, last)
+        if last.startswith(("401", "403")):
+            raise LLMError(last, "The server's OLLAMA_API_KEY is invalid. Check it in Render.")
+        if last.startswith("404"):
+            raise LLMError(last, f"The AI model {model} isn't available on this server. Check LLM_MODEL_FAST/STRONG.")
+        raise LLMError(last)
+
+    @staticmethod
+    def _backoff(attempt: int) -> float:
+        return float(min(2 ** (attempt + 1), 16) + random.random())
+
+    async def json(self, system: str, user: str, schema: type[T], tier: Tier, temperature: float = 0.2) -> T:
+        model = self.model_strong if tier == "strong" else self.model_fast
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        text = await self._chat(model, messages, temperature, tier)
+        try:
+            return schema.model_validate_json(_extract_json(text))
+        except ValidationError as e:
+            messages += [
+                {"role": "assistant", "content": text},
+                {
+                    "role": "user",
+                    "content": f"That JSON did not match the required shape:\n{e}\nReturn only the corrected JSON.",
+                },
+            ]
+            text = await self._chat(model, messages, 0.0, tier)
+            try:
+                return schema.model_validate_json(_extract_json(text))
+            except ValidationError as e2:
+                raise LLMError(f"invalid JSON from {model}: {e2}") from e2
+
+
 class Embedder(Protocol):
     async def embed(self, texts: list[str]) -> list[list[float]]: ...
 
@@ -222,8 +329,64 @@ class GeminiEmbedder:
         raise LLMError(last)
 
 
+@dataclass
+class OllamaEmbedder:
+    """Embeddings from Ollama's /api/embed. Needs a server that hosts an embedding model (Ollama Cloud
+    lists none as of Dec 2026, so this is for a self-hosted server, e.g. embeddinggemma at 768 dims)."""
+
+    api_key: str
+    model: str
+    base_url: str
+    dimensions: int = 768
+    timeout: float = 30.0
+    transport: httpx.AsyncBaseTransport | None = None
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        body = {"model": self.model, "input": texts, "dimensions": self.dimensions}
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        url = f"{self.base_url.rstrip('/')}/api/embed"
+        last = ""
+        async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+            for attempt in range(3):
+                try:
+                    r = await client.post(url, json=body, headers=headers)
+                except httpx.HTTPError as e:
+                    last = f"network: {e!r}"
+                    await asyncio.sleep(OllamaLLM._backoff(attempt))
+                    continue
+                if r.status_code == 200:
+                    return [list(map(float, e)) for e in r.json()["embeddings"]]
+                last = f"{r.status_code}: {r.text[:300]}"
+                if r.status_code in (429, 500, 502, 503, 504):
+                    await asyncio.sleep(OllamaLLM._backoff(attempt))
+                    continue
+                break
+        log.warning("embedding failed model=%s %s", self.model, last)
+        raise LLMError(last)
+
+
+DEFAULT_MODELS = {
+    "ollama": ("gpt-oss:20b", "gpt-oss:120b"),
+    "gemini": ("gemini-3.5-flash-lite", "gemini-3.8-flash"),
+}
+
+
 def make_embedder(settings: Settings) -> Embedder | None:
-    if settings.llm_provider == "gemini" and settings.gemini_api_key:
+    """Embeddings for the Round 3 comparison, or None (records are then stored without a vector and
+    the comparison falls back to the rubric score, which is what happens below 50 interviews anyway).
+
+    An Ollama embedding model is used when ``OLLAMA_EMBED_MODEL`` is set; otherwise Gemini's free
+    embeddings are used if ``GEMINI_API_KEY`` is still set (a separate quota from Gemini chat)."""
+    if settings.ollama_embed_model:
+        return OllamaEmbedder(
+            api_key=settings.ollama_api_key,
+            model=settings.ollama_embed_model,
+            base_url=settings.ollama_base_url,
+            dimensions=settings.embed_dimensions,
+        )
+    if settings.gemini_api_key:
         return GeminiEmbedder(
             api_key=settings.gemini_api_key, model=settings.llm_model_embed, dimensions=settings.embed_dimensions
         )
@@ -231,12 +394,27 @@ def make_embedder(settings: Settings) -> Embedder | None:
 
 
 def make_llm(settings: Settings) -> LLM | None:
-    """The configured LLM, or None when no key is set (the app then runs without AI)."""
+    """The configured LLM, or None when it has no key (the app then runs without AI)."""
+    fast_default, strong_default = DEFAULT_MODELS.get(settings.llm_provider, ("", ""))
+    fast = settings.llm_model_fast or fast_default
+    strong = settings.llm_model_strong or strong_default
+    if settings.llm_provider == "ollama":
+        hosted = settings.ollama_base_url.rstrip("/") == "https://ollama.com"
+        if hosted and not settings.ollama_api_key:
+            return None
+        return OllamaLLM(
+            api_key=settings.ollama_api_key,
+            model_fast=fast,
+            model_strong=strong,
+            base_url=settings.ollama_base_url,
+            timeout=settings.llm_timeout_seconds,
+            max_concurrency=settings.llm_max_concurrency,
+        )
     if settings.llm_provider == "gemini" and settings.gemini_api_key:
         return GeminiLLM(
             api_key=settings.gemini_api_key,
-            model_fast=settings.llm_model_fast,
-            model_strong=settings.llm_model_strong,
+            model_fast=fast,
+            model_strong=strong,
             timeout=settings.llm_timeout_seconds,
             max_concurrency=settings.llm_max_concurrency,
         )

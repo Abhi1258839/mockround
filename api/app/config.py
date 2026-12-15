@@ -34,13 +34,16 @@ class Settings(BaseSettings):
     placement_season_start: date | None = None
     max_resume_bytes: int = 5 * 1024 * 1024
 
-    # LLM (Phase 4). Provider-neutral; the default is Google Gemini on its free tier.
+    # LLM (Phase 4). Provider-neutral: "ollama" (default since 15 Dec 2026) or "gemini".
     # With no key set, the app still works: problems aren't twisted, the judge returns a labelled
     # placeholder and the interviewer uses scripted lines.
-    llm_provider: str = "gemini"
+    llm_provider: str = "ollama"
+    ollama_api_key: str = ""
+    ollama_base_url: str = "https://ollama.com"  # or a self-hosted server, e.g. http://localhost:11434
     gemini_api_key: str = ""
-    llm_model_fast: str = "gemini-3.5-flash-lite"  # interviewer chat
-    llm_model_strong: str = "gemini-3.8-flash"  # twists, checker, judge, follow-up grading
+    # Empty = the provider's default (ollama: gpt-oss:20b / gpt-oss:120b; see app/ai/llm.py).
+    llm_model_fast: str = ""  # interviewer chat
+    llm_model_strong: str = ""  # twists, checker, judge, follow-up grading
     llm_timeout_seconds: float = 60.0
     llm_max_concurrency: int = 3  # free tier has low requests-per-minute limits
     twist_budget_seconds: float = 60.0  # after this the verified variant is served instead
@@ -48,7 +51,8 @@ class Settings(BaseSettings):
     max_chat_turns_per_problem: int = 30
 
     # Phase 5: rounds 2 and 3.
-    llm_model_embed: str = "gemini-embedding-001"  # free-tier embeddings for the Round 3 comparison
+    llm_model_embed: str = "gemini-embedding-001"  # Gemini embeddings for the Round 3 comparison
+    ollama_embed_model: str = ""  # set (e.g. embeddinggemma) to embed on an Ollama server instead
     embed_dimensions: int = 768
     fundamentals_minutes: int = 15
     fundamentals_topic_seconds: int = 180  # move on after ~3 min on one topic
