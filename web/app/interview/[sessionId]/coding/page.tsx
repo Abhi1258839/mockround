@@ -263,7 +263,7 @@ export default function CodingPage() {
             </div>
             {review.placeholder && (
               <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning">
-                Placeholder review: the AI judge isn&apos;t switched on for this server yet (no GEMINI_API_KEY).
+                Placeholder review: the AI judge isn&apos;t switched on for this server yet (no AI API key set).
               </p>
             )}
             {review.approachSummary && <p className="text-sm text-muted">Your approach: {review.approachSummary}</p>}

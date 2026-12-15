@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from app.ai.interviewer import AssessOut, ChatOut
 from app.ai.judge import JudgeOut, judge_code, to_review
-from app.ai.llm import GeminiLLM, LLMError, LLMQuotaError, Tier
+from app.ai.llm import GeminiLLM, LLMError, LLMQuotaError, OllamaEmbedder, OllamaLLM, Tier, make_llm
 from app.ai.twist import CheckOut, TwistOut, make_twist, normalise
 
 VARIANT: dict[str, Any] = {
@@ -205,6 +205,77 @@ async def test_gemini_repairs_bad_json_once() -> None:
     assert out.ok is False
     with pytest.raises(LLMError):
         await gemini(lambda req: answer("not json")).json("s", "u", Ok, "fast")
+
+
+# ---------------------------------------------------------------- Ollama wrapper (HTTP mocked)
+
+
+def ollama(handler: Callable[[httpx.Request], httpx.Response]) -> OllamaLLM:
+    llm = OllamaLLM(
+        api_key="k", model_fast="gpt-oss:20b", model_strong="gpt-oss:120b", transport=httpx.MockTransport(handler)
+    )
+    llm._backoff = lambda attempt: 0  # type: ignore[method-assign]
+    return llm
+
+
+def ollama_answer(text: str) -> httpx.Response:
+    return httpx.Response(
+        200, json={"message": {"role": "assistant", "content": text}, "prompt_eval_count": 5, "eval_count": 2}
+    )
+
+
+async def test_ollama_retries_then_parses_and_sends_key_and_model() -> None:
+    bodies: list[dict[str, object]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/api/chat" and req.headers["authorization"] == "Bearer k"
+        bodies.append(json.loads(req.content))
+        if len(bodies) == 1:
+            return httpx.Response(503, text="busy")
+        return ollama_answer('```json\n{"ok": true}\n```')
+
+    llm = ollama(handler)
+    out = await llm.json("sys", "hi", Ok, "strong")
+    assert out.ok and len(bodies) == 2
+    b = bodies[1]
+    assert b["model"] == "gpt-oss:120b" and b["format"] == "json" and b["stream"] is False and b["think"] == "medium"
+    assert b["messages"] == [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}]
+    assert llm.usage.tokens_in == 5
+
+
+async def test_ollama_usage_limit_fails_fast_and_repairs_json() -> None:
+    calls = 0
+
+    def limit(req: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(429, json={"error": "you have reached your weekly usage limit"})
+
+    with pytest.raises(LLMQuotaError):
+        await ollama(limit).json("s", "u", Ok, "fast")
+    assert calls == 1
+    answers = iter(['{"nope": 1}', '{"ok": false}'])
+    assert (await ollama(lambda req: ollama_answer(next(answers))).json("s", "u", Ok, "fast")).ok is False
+
+
+async def test_ollama_embedder_and_factory() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        assert req.url.path == "/api/embed" and body["dimensions"] == 768
+        return httpx.Response(200, json={"embeddings": [[0.1, 0.2]] * len(body["input"])})
+
+    emb = OllamaEmbedder(
+        api_key="", model="embeddinggemma", base_url="http://x", transport=httpx.MockTransport(handler)
+    )
+    assert await emb.embed(["a", "b"]) == [[0.1, 0.2], [0.1, 0.2]]
+
+    from app.config import Settings
+
+    assert make_llm(Settings(llm_provider="ollama", ollama_api_key="")) is None
+    llm = make_llm(Settings(llm_provider="ollama", ollama_api_key="k"))
+    assert isinstance(llm, OllamaLLM) and llm.model_fast == "gpt-oss:20b" and llm.model_strong == "gpt-oss:120b"
+    local = make_llm(Settings(llm_provider="ollama", ollama_base_url="http://localhost:11434", llm_model_fast="m"))
+    assert isinstance(local, OllamaLLM) and local.model_fast == "m"
 
 
 # ---------------------------------------------------------------- full Round 1 through the API
