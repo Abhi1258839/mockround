@@ -1,7 +1,8 @@
 """Interview sessions: create, read, hints, submit, move forward, finish.
 
-Phase 2 keeps the interview state in Postgres (interview_sessions.current_round and rounds.details).
-Phase 4 moves live state to Redis and adds the WebSocket interviewer; the rules here stay the same.
+Interview state lives in Postgres (interview_sessions.current_round and rounds.details); see
+docs/DECISIONS.md for why Phase 4 kept it there instead of Redis. Round 1's AI pieces (live twists,
+judge, interviewer, explanation grading) are in app/ai and app/services/round1.py.
 """
 
 from __future__ import annotations
@@ -13,11 +14,14 @@ from uuid import UUID
 
 import asyncpg
 
-from app.ai.judge_stub import placeholder_review
+from app.ai import interviewer
+from app.ai.llm import LLM, LLMError
 from app.config import Settings
 from app.content import Content
 from app.db.pool import Conn, Database
 from app.schemas import (
+    ChatRequest,
+    ChatResponse,
     CodingProblemView,
     CodingView,
     CreateSessionRequest,
@@ -35,7 +39,7 @@ from app.schemas import (
     SessionView,
     SubmitRequest,
 )
-from app.services import scoring
+from app.services import round1, scoring
 from app.services.round3 import claims_for, parsed_resume_from
 
 ROUND_ORDER = ["coding", "fundamentals", "resume"]
@@ -100,7 +104,13 @@ async def pick_variants(conn: Conn, user_id: UUID, rng: random.Random | None = N
 
 
 async def create_session(
-    db: Database, settings: Settings, content: Content, user_id: UUID, name: str | None, req: CreateSessionRequest
+    db: Database,
+    settings: Settings,
+    content: Content,
+    user_id: UUID,
+    name: str | None,
+    req: CreateSessionRequest,
+    twists: bool = False,
 ) -> UUID:
     if content.role(req.role) is None:
         raise SessionError(400, f"Unknown role {req.role}")
@@ -141,7 +151,8 @@ async def create_session(
                 picked = await pick_variants(conn, user_id)
                 details = {
                     "problems": [
-                        {"variant_id": str(v["id"]), "hints_used": 0, "approach_given": False} for v in picked
+                        round1.new_problem_state(v["id"], i, twists, settings.twist_budget_seconds)
+                        for i, v in enumerate(picked)
                     ],
                     "current": 0,
                     "stage": "solve",
@@ -177,13 +188,7 @@ async def _rounds(conn: Conn, session_id: UUID) -> dict[str, asyncpg.Record]:
     return {r["kind"]: r for r in rows}
 
 
-async def _variants(conn: Conn, ids: list[UUID]) -> dict[UUID, dict[str, Any]]:
-    rows = await conn.fetch(
-        "select v.*, p.pattern from public.problem_variants v join public.problems p on p.id = v.problem_id "
-        "where v.id = any($1::uuid[])",
-        ids,
-    )
-    return {r["id"]: dict(r) for r in rows}
+_variants = round1.load_variants
 
 
 def problem_view(v: dict[str, Any]) -> ProblemView:
@@ -200,6 +205,7 @@ def problem_view(v: dict[str, Any]) -> ProblemView:
 
 
 async def _coding_view(conn: Conn, rnd: asyncpg.Record) -> CodingView:
+    rnd = await round1.resolve_overdue(conn, rnd)
     d = rnd["details"]
     ids = [UUID(p["variant_id"]) for p in d["problems"]]
     variants = await _variants(conn, ids)
@@ -209,12 +215,13 @@ async def _coding_view(conn: Conn, rnd: asyncpg.Record) -> CodingView:
     }
     problems = []
     for i, p in enumerate(d["problems"]):
-        v = variants[UUID(p["variant_id"])]
+        v = await round1.served_problem(conn, p, variants[UUID(p["variant_id"])])
         s = subs.get(i)
         problems.append(
             CodingProblemView(
                 index=i,
                 problem=problem_view(v),
+                preparing=p.get("prep") == "pending",
                 hints_used=p["hints_used"],
                 hints=list(v["hints"][: p["hints_used"]]),
                 submitted=s is not None,
@@ -323,31 +330,51 @@ async def take_hint(db: Database, user_id: UUID, session_id: UUID, problem_index
         if problem_index != d["current"] or d["stage"] != "solve":
             raise SessionError(409, "Hints are only available while you're solving the current problem.")
         p = d["problems"][problem_index]
+        if p.get("prep") == "pending":
+            raise SessionError(409, "Your problem is still being prepared.")
         if p["hints_used"] >= scoring.MAX_HINTS:
             raise SessionError(409, f"You've used all {scoring.MAX_HINTS} hints for this problem.")
-        hints = await conn.fetchval("select hints from public.problem_variants where id = $1", UUID(p["variant_id"]))
-        hint = hints[p["hints_used"]]
+        hint = (await round1.served_problem(conn, p))["hints"][p["hints_used"]]
         p["hints_used"] += 1
         await conn.execute("update public.rounds set details = $1 where id = $2", d, rnd["id"])
         return HintResponse(hint=hint, hints_used=p["hints_used"])
 
 
-async def submit_code(db: Database, user_id: UUID, session_id: UUID, req: SubmitRequest) -> JudgeReview:
+async def submit_code(
+    db: Database, llm: LLM | None, user_id: UUID, session_id: UUID, req: SubmitRequest
+) -> JudgeReview:
+    # 1. Check the rules and read what the judge needs (short transaction, no LLM call inside).
     async with db.service() as conn:
         _, rnd = await _active_coding(conn, session_id, user_id)
         d = rnd["details"]
         if req.problem_index != d["current"] or d["stage"] != "solve":
             raise SessionError(409, "This problem has already been submitted.")
         p = d["problems"][req.problem_index]
-        variant = (await _variants(conn, [UUID(p["variant_id"])]))[UUID(p["variant_id"])]
-        starter = (variant["starter_code"] or {}).get(req.language, "")
-        review = placeholder_review(req.code, starter, variant)
-        explanation = scoring.explanation_score(req.approach_given, 0)
+        if p.get("prep") == "pending":
+            raise SessionError(409, "Your problem is still being prepared.")
+        problem = await round1.served_problem(conn, p)
+        approach = await round1.load_turns(conn, rnd["id"], round1.topic(req.problem_index, "solve"))
+
+    # 2. The judge: a separate call on the strong model (can take 10-40 s on the free tier).
+    try:
+        review = await round1.review_code(llm, problem, req.code, req.language, approach)
+    except LLMError as e:
+        raise SessionError(503, e.user_message) from e
+    approach_given = req.approach_given or any(t.speaker == "user" for t in approach)
+
+    # 3. Save, unless something else moved the round on meanwhile (double click, time up).
+    async with db.service() as conn:
+        sess, rnd = await _active_coding(conn, session_id, user_id)
+        d = rnd["details"]
+        if req.problem_index != d["current"] or d["stage"] != "solve":
+            raise SessionError(409, "This problem has already been submitted.")
+        p = d["problems"][req.problem_index]
+        explanation = scoring.explanation_score(approach_given, 0)
         await conn.execute(
             "insert into public.code_submissions (round_id, variant_id, problem_index, language, code, hints_used, "
             "review, explanation, score, fully_correct) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
             rnd["id"],
-            variant["id"],
+            problem["id"],
             req.problem_index,
             req.language,
             req.code,
@@ -357,13 +384,126 @@ async def submit_code(db: Database, user_id: UUID, session_id: UUID, req: Submit
             scoring.problem_score(review, explanation, p["hints_used"]),
             review.fully_correct,
         )
-        p["approach_given"] = req.approach_given
+        p["approach_given"] = approach_given
+        p["followups"] = review.followups[: scoring.FOLLOWUPS_PER_PROBLEM]
+        p["fu_index"], p["fu_probes"], p["fu_done"] = 0, 0, not p["followups"]
+        if p["followups"]:
+            await round1.add_turn(
+                conn,
+                rnd["id"],
+                "ai",
+                p["followups"][0],
+                round1.topic(req.problem_index, "followup"),
+                sess["started_at"],
+            )
         d["stage"] = "review"
         await conn.execute("update public.rounds set details = $1 where id = $2", d, rnd["id"])
         return review
 
 
-async def _record_followups(conn: Conn, rnd: asyncpg.Record, index: int, answered: int) -> None:
+async def chat(
+    db: Database, llm: LLM | None, settings: Settings, user_id: UUID, session_id: UUID, req: ChatRequest
+) -> ChatResponse:
+    """One student message to the Round 1 interviewer and its reply. The server owns the rules:
+    which follow-up is current, at most one probe per follow-up, and a cap on messages per problem."""
+    i = req.problem_index
+    async with db.service() as conn:
+        sess, rnd = await _active_coding(conn, session_id, user_id)
+        d = rnd["details"]
+        if i != d["current"] or d["stage"] not in ("solve", "review"):
+            raise SessionError(409, "That problem isn't open for discussion now.")
+        p = d["problems"][i]
+        stage = "solve" if d["stage"] == "solve" else "followup"
+        turns = await round1.load_turns(conn, rnd["id"], round1.topic(i, stage))
+        problem = await round1.served_problem(conn, p)
+        sub = await conn.fetchrow(
+            "select code, review from public.code_submissions where round_id = $1 and problem_index = $2",
+            rnd["id"],
+            i,
+        )
+    user_turns = sum(1 for t in turns if t.speaker == "user")
+    ai_lines: list[str] = []
+    action = "probe"
+    try:
+        if stage == "solve":
+            if not turns:
+                ai_lines.append(interviewer.APPROACH_QUESTION)  # recorded so the transcript is complete
+            history = turns if turns else [interviewer.Turn(speaker="ai", text=interviewer.APPROACH_QUESTION)]
+            history = [*history, interviewer.Turn(speaker="user", text=req.text)]
+            if user_turns >= settings.max_chat_turns_per_problem:
+                reply = interviewer.SOLVE_LAST
+            elif llm is None:
+                reply = (interviewer.SOLVE_LINES + [interviewer.SOLVE_LAST])[
+                    min(user_turns, len(interviewer.SOLVE_LINES))
+                ]
+            else:
+                started = rnd["started_at"]
+                left = 45 - int((datetime.now(UTC) - started).total_seconds() // 60) if started else 45
+                reply = await interviewer.solve_reply(
+                    llm, problem, req.code, req.language, history, max(0, left), p["hints_used"]
+                )
+        else:
+            if p.get("fu_done"):
+                return ChatResponse(
+                    reply="That's all my questions on this one. Move on when you're ready.",
+                    followup_index=p.get("fu_index", 0),
+                    followups_done=True,
+                )
+            question = p["followups"][p["fu_index"]]
+            current = _since_last(turns, question) + [interviewer.Turn(speaker="user", text=req.text)]
+            if llm is None or p.get("fu_probes", 0) >= 1:
+                reply, action = "Okay.", "next"
+            else:
+                kp: list[str] = next(
+                    (f.get("key_points", []) for f in problem.get("followups") or [] if f["question"] == question), []
+                )
+                review = sub["review"] if sub else {}
+                out = await interviewer.followup_reply(
+                    llm, question, kp, sub["code"] if sub else "", review.get("weak_spots_for_followups", []), current
+                )
+                reply, action = out.say, out.action
+    except LLMError as e:
+        raise SessionError(503, e.user_message) from e
+
+    async with db.service() as conn:
+        sess, rnd = await _active_coding(conn, session_id, user_id)
+        d = rnd["details"]
+        if i != d["current"] or (d["stage"] == "solve") != (stage == "solve"):
+            raise SessionError(409, "The interview moved on. Refresh the page.")
+        p = d["problems"][i]
+        t = round1.topic(i, stage)
+        for line in ai_lines:
+            await round1.add_turn(conn, rnd["id"], "ai", line, t, sess["started_at"])
+        await round1.add_turn(conn, rnd["id"], "user", req.text, t, sess["started_at"])
+        if stage == "solve":
+            p["approach_given"] = True
+        elif action == "probe" and p.get("fu_probes", 0) < 1:
+            p["fu_probes"] = p.get("fu_probes", 0) + 1
+        else:
+            p["fu_index"] += 1
+            p["fu_probes"] = 0
+            if p["fu_index"] < len(p["followups"]):
+                reply = f"{reply} {p['followups'][p['fu_index']]}".strip()
+            else:
+                p["fu_index"] = len(p["followups"]) - 1
+                p["fu_done"] = True
+                reply = f"{reply} That's all my questions on this one.".strip()
+        await round1.add_turn(conn, rnd["id"], "ai", reply, t, sess["started_at"])
+        await conn.execute("update public.rounds set details = $1 where id = $2", d, rnd["id"])
+        return ChatResponse(reply=reply, followup_index=p.get("fu_index", 0), followups_done=bool(p.get("fu_done")))
+
+
+def _since_last(turns: list[interviewer.Turn], question: str) -> list[interviewer.Turn]:
+    """The exchange on the current follow-up: from the last AI turn that asked it."""
+    for k in range(len(turns) - 1, -1, -1):
+        if turns[k].speaker == "ai" and question in turns[k].text:
+            return turns[k:]
+    return [interviewer.Turn(speaker="ai", text=question)]
+
+
+async def _record_followups(
+    conn: Conn, rnd: asyncpg.Record, index: int, answered: int, graded: float | None = None
+) -> None:
     d = rnd["details"]
     p = d["problems"][index]
     sub = await conn.fetchrow(
@@ -374,7 +514,7 @@ async def _record_followups(conn: Conn, rnd: asyncpg.Record, index: int, answere
     if sub is None:
         return
     review = JudgeReview.model_validate(sub["review"])
-    explanation = scoring.explanation_score(bool(p.get("approach_given")), answered)
+    explanation = graded if graded is not None else scoring.explanation_score(bool(p.get("approach_given")), answered)
     await conn.execute(
         "update public.code_submissions set explanation = $1, score = $2 where id = $3",
         explanation,
@@ -404,9 +544,35 @@ async def _coding_result(conn: Conn, rnd: asyncpg.Record, cutoff: int) -> RoundO
 # ---------------------------------------------------------------- moving forward
 
 
+async def _grade_current_problem(db: Database, llm: LLM | None, user_id: UUID, session_id: UUID) -> float | None:
+    """Grade the approach + follow-up answers of the problem under review, outside any DB lock."""
+    async with db.service() as conn:
+        sess = await _session_row(conn, session_id, user_id)
+        if sess["status"] != "active" or sess["current_round"] != "coding":
+            return None
+        rnd = await conn.fetchrow("select * from public.rounds where session_id = $1 and kind = 'coding'", session_id)
+        if rnd is None or rnd["details"]["stage"] != "review":
+            return None
+        i = rnd["details"]["current"]
+        p = rnd["details"]["problems"][i]
+        problem = await round1.served_problem(conn, p)
+        approach = await round1.load_turns(conn, rnd["id"], round1.topic(i, "solve"))
+        followups = await round1.load_turns(conn, rnd["id"], round1.topic(i, "followup"))
+    if not approach and not any(t.speaker == "user" for t in followups):
+        return None  # no live transcript (e.g. older clients): keep the count-based formula
+    return await round1.explanation_points(llm, problem, p, approach, followups)
+
+
 async def advance(
-    db: Database, settings: Settings, content: Content, user_id: UUID, session_id: UUID, req: NextRequest
+    db: Database,
+    settings: Settings,
+    content: Content,
+    user_id: UUID,
+    session_id: UUID,
+    req: NextRequest,
+    llm: LLM | None = None,
 ) -> None:
+    graded = await _grade_current_problem(db, llm, user_id, session_id)
     async with db.service() as conn:
         sess = await _session_row(conn, session_id, user_id, lock=True)
         if sess["status"] != "active":
@@ -417,14 +583,15 @@ async def advance(
         cutoff = settings.cutoff(sess["difficulty"])
 
         if req.end_interview:
-            await _close_round(conn, content, sess, rnd, req, cutoff)
+            await _close_round(conn, content, sess, rnd, req, cutoff, graded)
             await _finish(conn, content, sess)
             return
 
         if cur == "coding":
             d = rnd["details"]
-            if d["stage"] == "review" and req.followups_answered is not None:
-                await _record_followups(conn, rnd, d["current"], req.followups_answered)
+            if d["stage"] == "review" and (req.followups_answered is not None or graded is not None):
+                await _record_followups(conn, rnd, d["current"], req.followups_answered or 0, graded)
+                graded, req = None, req.model_copy(update={"followups_answered": None})
             if d["stage"] == "solve" and not req.finish_round:
                 raise SessionError(409, "Submit your code first.")
             if d["stage"] == "review" and d["current"] == 0 and not req.finish_round:
@@ -432,7 +599,7 @@ async def advance(
                 await conn.execute("update public.rounds set details = $1 where id = $2", d, rnd["id"])
                 return
             if d["stage"] != "result":
-                await _close_round(conn, content, sess, rnd, req, cutoff)
+                await _close_round(conn, content, sess, rnd, req, cutoff, graded)
                 return
             # Stage is "result": continue to the next round. Not clearing means practice mode.
             if not d["result"]["cleared"]:
@@ -453,7 +620,13 @@ async def advance(
 
 
 async def _close_round(
-    conn: Conn, content: Content, sess: asyncpg.Record, rnd: asyncpg.Record, req: NextRequest, cutoff: int
+    conn: Conn,
+    content: Content,
+    sess: asyncpg.Record,
+    rnd: asyncpg.Record,
+    req: NextRequest,
+    cutoff: int,
+    graded: float | None = None,
 ) -> None:
     """Score the current round with what's been done so far."""
     if rnd["ended_at"] is not None:
@@ -461,8 +634,8 @@ async def _close_round(
     kind = rnd["kind"]
     if kind == "coding":
         d = rnd["details"]
-        if d["stage"] == "review" and req.followups_answered is not None:
-            await _record_followups(conn, rnd, d["current"], req.followups_answered)
+        if d["stage"] == "review" and (req.followups_answered is not None or graded is not None):
+            await _record_followups(conn, rnd, d["current"], req.followups_answered or 0, graded)
         result = await _coding_result(conn, rnd, cutoff)
         d["stage"], d["result"] = "result", result.model_dump()
         await conn.execute(

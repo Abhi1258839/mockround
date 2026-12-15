@@ -33,6 +33,19 @@ class Settings(BaseSettings):
     placement_season_start: date | None = None
     max_resume_bytes: int = 5 * 1024 * 1024
 
+    # LLM (Phase 4). Provider-neutral; the default is Google Gemini on its free tier.
+    # With no key set, the app still works: problems aren't twisted, the judge returns a labelled
+    # placeholder and the interviewer uses scripted lines.
+    llm_provider: str = "gemini"
+    gemini_api_key: str = ""
+    llm_model_fast: str = "gemini-3.5-flash-lite"  # interviewer chat
+    llm_model_strong: str = "gemini-3.8-flash"  # twists, checker, judge, follow-up grading
+    llm_timeout_seconds: float = 60.0
+    llm_max_concurrency: int = 3  # free tier has low requests-per-minute limits
+    twist_budget_seconds: float = 60.0  # after this the verified variant is served instead
+    live_twists: bool = True
+    max_chat_turns_per_problem: int = 30
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]

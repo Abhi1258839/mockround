@@ -19,7 +19,7 @@ import { useCountdown, useScriptedReply } from "@/lib/interview/hooks";
 import { currentPath, nextRound, roundNumber, roundPath, ROUND_LABEL, ROUND_MINUTES, toMillis } from "@/lib/interview/flow";
 import { newId, type LocalProblem, type LocalState } from "@/lib/interview/session";
 import { explanationEstimate, FOLLOWUPS_PER_PROBLEM, hintPenalty, MAX_HINTS } from "@/lib/interview/display";
-import { APPROACH_QUESTION, SOLVE_LAST, SOLVE_LINES } from "@/lib/interview/scripts";
+import { APPROACH_QUESTION } from "@/lib/interview/scripts";
 import type { Language } from "@/lib/types";
 
 const LANG_LABEL: Record<Language, string> = { cpp: "C++", java: "Java", python: "Python", javascript: "JavaScript" };
@@ -42,6 +42,7 @@ export default function CodingPage() {
   const { streaming, say, busy } = useScriptedReply();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [thinking, setThinking] = useState(false);
   const asked = useRef<string | null>(null);
   const closing = useRef(false);
 
@@ -67,6 +68,45 @@ export default function CodingPage() {
     }
   }
 
+  // While the live twist is being written and checked, poll until the problem is ready.
+  useEffect(() => {
+    if (!sp.preparing) return;
+    const t = setInterval(() => {
+      api
+        .session(server.id)
+        .then(setServer)
+        .catch(() => undefined);
+    }, 3000);
+    return () => clearInterval(t);
+  }, [sp.preparing, server.id, setServer]);
+
+  const addChat = (key: "chat" | "followupChat", speaker: "ai" | "user", text: string) =>
+    update((s) => withProblem(s, i, (p) => ({ ...p, [key]: [...p[key], { id: newId(), speaker, text }] })));
+
+  /** Send a message to the live interviewer and show its reply. */
+  async function talk(key: "chat" | "followupChat", text: string) {
+    addChat(key, "user", text);
+    setThinking(true);
+    setError("");
+    try {
+      const r = await api.chat(server.id, { problemIndex: i, text, code: ps.code, language: ps.language });
+      addChat(key, "ai", r.reply);
+      if (key === "followupChat") {
+        update((s) =>
+          withProblem(s, i, (p) => ({
+            ...p,
+            followupIndex: r.followupsDone ? FOLLOWUPS_PER_PROBLEM : r.followupIndex,
+            followupsAnswered: p.followupsAnswered + 1,
+          })),
+        );
+      }
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "The interviewer didn't answer. Try again.");
+    } finally {
+      setThinking(false);
+    }
+  }
+
   // Fill the editor with starter code for the chosen language.
   useEffect(() => {
     if (!ps.code && coding.stage === "solve") update((s) => withProblem(s, i, (p) => ({ ...p, code: starter(p.language) })));
@@ -76,13 +116,13 @@ export default function CodingPage() {
   // The interviewer opens each problem by asking for the approach.
   useEffect(() => {
     const key = `solve-${i}`;
-    if (coding.stage === "solve" && ps.chat.length === 0 && asked.current !== key) {
+    if (coding.stage === "solve" && !sp.preparing && ps.chat.length === 0 && asked.current !== key) {
       asked.current = key;
       say(APPROACH_QUESTION, (text) =>
         update((s) => withProblem(s, i, (p) => ({ ...p, chat: [...p.chat, { id: newId(), speaker: "ai", text }] }))),
       );
     }
-  }, [coding.stage, i, ps.chat.length, say, update]);
+  }, [coding.stage, i, ps.chat.length, sp.preparing, say, update]);
 
   // Time's up: the server closes the round with whatever was submitted.
   useEffect(() => {
@@ -99,12 +139,8 @@ export default function CodingPage() {
   }
 
   function sendSolveMessage(text: string) {
-    const aiTurns = ps.chat.filter((m) => m.speaker === "ai").length;
-    update((s) =>
-      withProblem(s, i, (p) => ({ ...p, approachGiven: true, chat: [...p.chat, { id: newId(), speaker: "user", text }] })),
-    );
-    const line = SOLVE_LINES[aiTurns - 1] ?? SOLVE_LAST;
-    say(line, (t) => update((s) => withProblem(s, i, (p) => ({ ...p, chat: [...p.chat, { id: newId(), speaker: "ai", text: t }] }))));
+    update((s) => withProblem(s, i, (p) => ({ ...p, approachGiven: true })));
+    void talk("chat", text);
   }
 
   async function takeHint() {
@@ -148,16 +184,7 @@ export default function CodingPage() {
   }
 
   function answerFollowup(text: string) {
-    update((s) =>
-      withProblem(s, i, (p) => {
-        const alreadyAnswered = p.followupChat.at(-1)?.speaker === "user";
-        return {
-          ...p,
-          followupsAnswered: alreadyAnswered ? p.followupsAnswered : p.followupsAnswered + 1,
-          followupChat: [...p.followupChat, { id: newId(), speaker: "user", text }],
-        };
-      }),
-    );
+    void talk("followupChat", text);
   }
 
   async function goNextProblem() {
@@ -216,7 +243,7 @@ export default function CodingPage() {
     const score = Math.max(0, Math.min(100, codeOnly + explanation - hintPenalty(sp.hintsUsed)));
     const lastIsAi = ps.followupChat.at(-1)?.speaker === "ai";
     const total = Math.min(FOLLOWUPS_PER_PROBLEM, review.followups.length);
-    const moreQuestions = ps.followupIndex + 1 < total;
+    const moreQuestions = ps.followupIndex < total;
     return (
       <>
         {header}
@@ -229,9 +256,10 @@ export default function CodingPage() {
             </div>
             {review.placeholder && (
               <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning">
-                Placeholder review. The AI judge that traces your code on tricky inputs arrives in Phase 4.
+                Placeholder review: the AI judge isn&apos;t switched on for this server yet (no GEMINI_API_KEY).
               </p>
             )}
+            {review.approachSummary && <p className="text-sm text-muted">Your approach: {review.approachSummary}</p>}
             <RubricTable review={review} explanation={explanation} explanationPending={moreQuestions || lastIsAi} hintsUsed={sp.hintsUsed} />
             <p className="text-sm">
               Confidence: <Badge tone={review.confidence === "low" ? "warning" : "accent"}>{review.confidence}</Badge>
@@ -262,19 +290,14 @@ export default function CodingPage() {
               title="Follow-up"
               className="h-[420px]"
               messages={ps.followupChat}
-              streaming={streaming}
+              streaming={thinking ? "" : streaming}
               onSend={answerFollowup}
               mode={server.mode}
-              disabled={busy || !lastIsAi}
+              disabled={busy || thinking || !lastIsAi || !moreQuestions}
               actions={
-                <>
-                  <span className="flex items-center text-sm text-muted">
-                    ({Math.min(ps.followupIndex + 1, total)} of {total})
-                  </span>
-                  <Button variant="secondary" disabled={busy || !moreQuestions} onClick={() => askFollowup(ps.followupIndex + 1)}>
-                    Next question
-                  </Button>
-                </>
+                <span className="flex items-center text-sm text-muted">
+                  {moreQuestions ? `(${Math.min(ps.followupIndex + 1, total)} of ${total})` : "Follow-ups done"}
+                </span>
               }
             />
             {ps.followupChat.length === 0 && !busy && (
@@ -282,10 +305,28 @@ export default function CodingPage() {
                 Start follow-up questions
               </Button>
             )}
-            <Button onClick={goNextProblem} className="self-end" disabled={busy || pending}>
-              {i === 0 ? "Go to problem 2" : "See round result"} <Icon name="arrowRight" />
+            <Button onClick={goNextProblem} className="self-end" disabled={busy || pending || thinking}>
+              {pending ? "Scoring your answers…" : i === 0 ? "Go to problem 2" : "See round result"} <Icon name="arrowRight" />
             </Button>
           </div>
+        </main>
+      </>
+    );
+  }
+
+  // ---- Preparing the live twist ----
+  if (sp.preparing) {
+    return (
+      <>
+        {header}
+        <main className="px-4 py-16">
+          <Card className="mx-auto max-w-md space-y-2 text-center">
+            <h2 className="font-heading text-lg font-semibold">Preparing problem {i + 1}</h2>
+            <p className="text-sm text-muted">
+              The interviewer is writing a fresh twist and checking its tests. This takes up to a minute. Your timer starts when
+              the problem appears.
+            </p>
+          </Card>
         </main>
       </>
     );
@@ -319,8 +360,8 @@ export default function CodingPage() {
               ))}
             </select>
             <p className="text-xs text-muted">Your code is read by the interviewer, never run.</p>
-            <Button className="ml-auto" onClick={submit} disabled={busy || pending}>
-              {pending ? "Submitting…" : "Submit"}
+            <Button className="ml-auto" onClick={submit} disabled={busy || pending || thinking}>
+              {pending ? "The interviewer is reading your code…" : "Submit"}
             </Button>
           </div>
           <div className="min-h-0 flex-[3]">
@@ -329,10 +370,10 @@ export default function CodingPage() {
           <InterviewerPanel
             className="min-h-[240px] flex-[2]"
             messages={ps.chat}
-            streaming={streaming}
+            streaming={thinking ? "" : streaming}
             onSend={sendSolveMessage}
             mode={server.mode}
-            disabled={busy}
+            disabled={busy || thinking}
             actions={
               <Button variant="secondary" onClick={takeHint} disabled={busy || pending || sp.hintsUsed >= MAX_HINTS}>
                 <Icon name="bulb" /> Hint {sp.hintsUsed}/{MAX_HINTS}

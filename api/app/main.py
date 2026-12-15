@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.ai.llm import make_llm
 from app.config import get_settings
 from app.content import get_content
 from app.db.pool import Database
@@ -26,6 +27,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if not hasattr(app.state, "db"):
         app.state.db = Database(settings.database_url)
         await app.state.db.connect()
+    if not hasattr(app.state, "llm"):
+        app.state.llm = make_llm(settings)
+        log.info("llm provider=%s enabled=%s", settings.llm_provider, app.state.llm is not None)
     if not hasattr(app.state, "storage"):
         app.state.storage = SupabaseStorage(settings)
     yield
@@ -34,7 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title="MockRound API", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="MockRound API", version="0.4.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,

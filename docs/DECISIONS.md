@@ -227,3 +227,36 @@ Newest entries at the bottom of each phase.
 - **Why:** It proved the whole pipeline end to end at no cost. It showed the automatic checks catch real mistakes (12 of 60 first drafts failed and were fixed) before we pay for generation at scale.
 - **Alternatives:** Run the generator on the pilot straight away (tests the real API path, costs about $15 for 60 variants); write fewer variants (faster, but a weaker test of the checks).
 - **Trade-offs:** Writing in the session takes several working sessions for 600 variants and is not a repeatable process. The generator must still be run against the API before the full run, so its path is tested for real.
+
+## Phase 4 — Round 1 live (15 Dec 2026)
+
+### Google Gemini API on the free tier instead of Anthropic
+- **Decision:** The app's LLM is Google Gemini, called over its REST API with `httpx` (no new SDK). Interviewer chat uses `LLM_MODEL_FAST` (default `gemini-3.5-flash-lite`); twists, the twist checker, the judge and explanation grading use `LLM_MODEL_STRONG` (default `gemini-3.8-flash`). The wrapper in `api/app/ai/llm.py` is provider-neutral (`LLM.json(system, user, schema, tier)`), so another provider is one new class.
+- **Why:** The owner does not want to pay for LLM calls. As of Dec 2026 Gemini's free tier covers the 3.x Flash and Flash-Lite models; Google no longer publishes fixed free-tier numbers (they show per project at aistudio.google.com/rate-limit; third-party trackers report roughly 10 requests/minute and ~1,500/day for Flash). Model names are env vars because Google renames and retires models often.
+- **Alternatives:** Anthropic Claude (stronger judge, but paid only); OpenAI (paid); a local open model (free, but no GPU on Render's free plan).
+- **Trade-offs:** Free-tier data may be used by Google to improve its products, so the app must not send personal data beyond what the interview needs (code and answers; no names or resume text in Round 1). Flash is a weaker judge than a top paid model; Phase 8's sandbox and judge-accuracy eval are how we'll know how much. Daily quota resets at midnight Pacific (1:30 PM IST).
+
+### Designed for free-tier rate limits
+- **Decision:** At most 3 concurrent LLM calls per server; retries with backoff that honour Gemini's `retryDelay` on 429/5xx (4 attempts); a daily-quota 429 fails fast with a clear message; one repair attempt for invalid JSON. Calls per interview problem: 2 for the twist, 1 judge (2 only when unsure), 1 grade, plus 1 per student chat message (capped at 30 per problem). The interviewer asks the next follow-up from the judge's list without an extra call.
+- **Why:** About 25–35 calls per full Round 1 keeps a free project usable for dozens of interviews a day.
+- **Trade-offs:** No proactive interviewer comments from code snapshots (each would cost a call); the code is sent with each student message instead.
+
+### Interview state stays in Postgres, no Redis
+- **Decision:** Round 1 state (current problem, stage, follow-up index, twist status) stays in `rounds.details`; the transcript goes to `turns`; twists go to a new server-only table `problem_twists`.
+- **Why:** Render's free plan has no free Redis, request rates are a few per minute per student, and Postgres already survives restarts. Any API instance can serve any session because nothing lives in memory except the background twist task, and a twist that misses its deadline (e.g. after a restart) falls back to the verified variant when the session is next read.
+- **Alternatives:** Redis (CLAUDE.md's plan; faster, but another service to run and pay for at scale).
+- **Trade-offs:** Phase 8 load tests will show whether Postgres row locks become a bottleneck at 200 concurrent interviews; Redis is the fix then.
+
+### Plain REST turns instead of a streaming WebSocket (for now)
+- **Decision:** `POST /sessions/{id}/chat` sends one student message (with the current code) and returns the interviewer's reply. No token streaming.
+- **Why:** Lean and robust: works through Render's free plan and any proxy, simple to test. Replies are 1–2 sentences, so streaming saves little, and free-tier latency is dominated by the model, not the transport.
+- **Alternatives:** The WebSocket from CLAUDE.md section 7 (needed for voice in Phase 6).
+- **Trade-offs:** First-token latency target (< 1.5 s) isn't met in text mode on free Flash-Lite; the WebSocket arrives with voice in Phase 6.
+
+### Live twists: background generation, independent checker, verified fallback
+- **Decision:** On session creation a background task twists problem 1, then problem 2 (writer call, then a checker that sees only the inputs and derives outputs from the verified original). Served only if every output matches and the checker's confidence is high; otherwise, on any error, or after `TWIST_BUDGET_SECONDS` (default 60 s per problem, longer than CLAUDE.md's 8 s because free-tier calls are slow), the verified variant is served. The twist keeps the original function signature so the starter code still fits. The round timer starts when problem 1 appears.
+- **Trade-offs:** The student may wait up to a minute before problem 1. Twist pass rate and time are logged (`twist session=... passed=... ms=...`) and stored in `problem_twists`.
+
+### Judge: one strong call, a second only when unsure
+- **Decision:** The judge prompt (`judge_code.v1.md`) requires understand → trace every example and test → hunt 2–3 extra edge cases → direction check → complexity → quality, and returns JSON validated by Pydantic. Scores are clamped to the rubric maxima, and `fully_correct` is forced false if any trace mismatches. A second run happens when confidence is low or the output contradicts itself; if the two runs disagree on `fully_correct` or by more than 10 points, scores are averaged, `fully_correct` needs both runs, and the review is shown as low-confidence.
+- **Trade-offs:** Without execution the judge can still be wrong; Phase 8 adds the sandbox and measures it.
