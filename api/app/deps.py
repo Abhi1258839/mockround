@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from app.ai.llm import LLM
+from app.ai.llm import LLM, Embedder
 from app.config import Settings, get_settings
 from app.content import Content, get_content
 from app.db.pool import Database
@@ -26,8 +26,14 @@ def get_llm(request: Request) -> LLM | None:
     return llm
 
 
+def get_embedder(request: Request) -> Embedder | None:
+    emb: Embedder | None = getattr(request.app.state, "embedder", None)
+    return emb
+
+
 Db = Annotated[Database, Depends(get_db)]
 Store = Annotated[Storage, Depends(get_storage)]
 Config = Annotated[Settings, Depends(get_settings)]
 ContentDep = Annotated[Content, Depends(get_content)]
 LlmDep = Annotated[LLM | None, Depends(get_llm)]
+EmbedDep = Annotated[Embedder | None, Depends(get_embedder)]

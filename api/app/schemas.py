@@ -122,22 +122,29 @@ class CodingView(ApiModel):
 # ---------------------------------------------------------------- round 2 and 3
 
 
-class DepthLevelView(ApiModel):
-    question: str
-    good_reply: str
-    nudge: str
+class ChatLine(ApiModel):
+    id: str
+    speaker: Literal["ai", "user"]
+    text: str
 
 
 class FundamentalsTopicView(ApiModel):
     subject: str
     topic: str
-    levels: list[DepthLevelView]
+    status: Literal["done", "current", "pending"]
+    depth_reached: int | None = None
+    skipped: bool = False
 
 
 class FundamentalsView(ApiModel):
     started_at: datetime | None
     topics: list[FundamentalsTopicView]
+    current: int
+    level: int  # 1-4, the depth being asked now
+    finished: bool
+    chat: list[ChatLine]
     score: float | None
+    ai_judged: bool = True
 
 
 class ResumeProject(ApiModel):
@@ -145,6 +152,8 @@ class ResumeProject(ApiModel):
     name: str
     summary: str
     stack: list[str]
+    type: str = ""
+    ownership: str = ""
 
 
 class ResumeExperience(ApiModel):
@@ -161,17 +170,28 @@ class ParsedResume(ApiModel):
     experience: list[ResumeExperience]
 
 
-class ResumeClaim(ApiModel):
-    project_id: str
-    questions: list[str]
+class ResumeClaimView(ApiModel):
+    id: str  # project id
+    name: str
 
 
 class ResumeRoundView(ApiModel):
     started_at: datetime | None
     resume: ParsedResume
     is_sample: bool
-    claims: list[ResumeClaim]
+    claims: list[ResumeClaimView]
+    current: int
+    step: int  # 0-6 on the ladder
+    finished: bool
+    chat: list[ChatLine]
     score: float | None
+
+
+class TalkRequest(ApiModel):
+    """One move in Round 2 or 3: open the round, answer, skip the topic (Round 2) or end on time-up."""
+
+    action: Literal["start", "answer", "skip", "end"]
+    text: str = Field(default="", max_length=3000)
 
 
 # ---------------------------------------------------------------- sessions
@@ -247,6 +267,8 @@ class FundamentalsTopicResult(ApiModel):
     topic: str
     depth_reached: int = Field(ge=0, le=4)
     skipped: bool = False
+    score: float | None = None  # Phase 5: judged topic score 0-100 (None = old depth-only rule)
+    level_scores: list[float | None] = []
 
 
 class NextRequest(ApiModel):
@@ -280,6 +302,12 @@ class Moment(ApiModel):
 class RoundScore(ApiModel):
     score: float
     passed: bool | None = None
+    # Round 3 only (Phase 5): the two halves of the score and the comparison, when shown.
+    absolute: float | None = None
+    relative: float | None = None  # percentile among similar past projects for this role
+    college_relative: float | None = None
+    peers: int | None = None
+    compare_note: str | None = None
 
 
 class ScorecardView(ApiModel):
@@ -374,6 +402,23 @@ class ResumeInfo(ApiModel):
     file_name: str
     uploaded_days_ago: int
     parsed: bool
+    parse_status: Literal["none", "pending", "done", "failed"] = "none"
+    parse_error: str | None = None
+    confirmed: bool = False
+    content: ResumeContent | None = None
+
+
+class ResumeContent(ApiModel):
+    """The parsed resume the student can correct before the interview."""
+
+    projects: list[ResumeProject] = Field(default=[], max_length=8)
+    skills: list[str] = Field(default=[], max_length=40)
+    experience: list[ResumeExperience] = Field(default=[], max_length=8)
+
+
+class Profile(ApiModel):
+    name: str | None = None
+    college: str | None = Field(default=None, max_length=120)
 
 
 class ExperienceView(ApiModel):

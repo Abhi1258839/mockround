@@ -1,35 +1,305 @@
 # Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
-# key_points are server-only: the judge uses them, the browser never sees them.
-# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+# Phase 5: the interviewer rewords each question fresh per interview; the judge scores 0-10 against key_points.
+# key_points are server-only: the browser never sees them. Written in our own words; reviewed by the owner.
 subject: CN
 topics:
+- topic: OSI and TCP/IP models
+  levels:
+  - level: 1
+    question: What are the layers of the TCP/IP model?
+    nudge: Four or five layers.
+    key_points:
+    - Application, transport, network (internet), link
+    - Each layer serves the one above
+    - OSI has 7 layers
+  - level: 2
+    question: Why do we use layering?
+    nudge: Change one part without touching others.
+    key_points:
+    - Separation of concerns
+    - Layers can change independently (Wi-Fi vs Ethernet)
+    - Standard interfaces between layers
+  - level: 3
+    question: At which layers do a switch, a router and a load balancer work?
+    nudge: Think MAC, IP and ports/HTTP.
+    key_points:
+    - 'Switch: link layer (MAC)'
+    - 'Router: network layer (IP)'
+    - 'Load balancer: L4 (TCP) or L7 (HTTP)'
+  - level: 4
+    question: A TCP segment travels from your laptop to a server across 5 routers. Which headers change at each hop?
+    nudge: IP addresses or MAC addresses?
+    key_points:
+    - Link-layer (MAC) header is rewritten at every hop
+    - IP source/destination stay the same (except with NAT)
+    - TTL decrements and checksum updates
 - topic: TCP vs UDP
   levels:
   - level: 1
-    question: What is the difference between TCP and UDP?
-    nudge: Think about reliability and ordering.
+    question: What's the difference between TCP and UDP?
+    nudge: Reliability.
     key_points:
-    - 'TCP: connection, reliable, ordered'
-    - 'UDP: connectionless, no delivery guarantee'
-    - UDP has less overhead
+    - 'TCP: connection-oriented, reliable, ordered'
+    - 'UDP: connectionless, no guarantees, low overhead'
+    - TCP has flow and congestion control
   - level: 2
-    question: How does TCP's three-way handshake work, and why three steps?
-    nudge: Both sides need to agree on sequence numbers.
+    question: Why do video calls and online games often use UDP?
+    nudge: Is late data useful?
+    key_points:
+    - Late data is useless; retransmission adds delay
+    - Lower latency, no head-of-line blocking
+    - App handles loss itself
+  - level: 3
+    question: How does TCP guarantee reliable, ordered delivery?
+    nudge: Sequence numbers and ACKs.
+    key_points:
+    - Sequence numbers and acknowledgements
+    - Retransmission on timeout or duplicate ACKs
+    - Receiver buffers and reorders
+  - level: 4
+    question: Why does HTTP/3 use QUIC over UDP instead of TCP?
+    nudge: Head-of-line blocking.
+    key_points:
+    - TCP head-of-line blocking stalls all streams on one loss
+    - QUIC has independent streams and faster handshakes (0-RTT/1-RTT)
+    - Runs in user space, easier to evolve
+- topic: TCP connection management
+  levels:
+  - level: 1
+    question: What is the TCP three-way handshake?
+    nudge: SYN...
     key_points:
     - SYN, SYN-ACK, ACK
-    - Both sides choose and confirm initial sequence numbers
-    - Two steps can't confirm the server's sequence number
+    - Agrees on initial sequence numbers
+    - Establishes the connection
+  - level: 2
+    question: Why three steps and not two?
+    nudge: Both sides need their sequence number confirmed.
+    key_points:
+    - Both sides must confirm each other's initial sequence number
+    - Prevents old duplicate SYNs from opening connections
+    - Two would only confirm one direction
   - level: 3
-    question: Why do video calls often use UDP?
-    nudge: 'What matters more for live video: late data or lost data?'
+    question: What is TIME_WAIT and why does it exist?
+    nudge: After closing.
     key_points:
-    - Late data is useless for live media
-    - TCP retransmission causes head-of-line blocking
-    - App handles loss itself
+    - Side that closes first waits about 2*MSL
+    - Ensures the final ACK can be resent
+    - Prevents old packets from mixing into a new connection on the same ports
   - level: 4
-    question: A server has thousands of connections stuck in TIME_WAIT. Why, and is it a problem?
-    nudge: Think about which side closes first.
+    question: What is a SYN flood and how do servers defend against it?
+    nudge: Half-open connections.
     key_points:
-    - The side that closes first enters TIME_WAIT for 2×MSL
-    - Server closing many short connections
-    - Can exhaust ports; use keep-alive or let the client close
+    - Attacker sends many SYNs without completing the handshake
+    - Fills the server's backlog of half-open connections
+    - SYN cookies, rate limiting, larger backlog
+- topic: Flow and congestion control
+  levels:
+  - level: 1
+    question: What is flow control in TCP?
+    nudge: Don't overwhelm the receiver.
+    key_points:
+    - Receiver advertises a window of free buffer space
+    - Sender doesn't send beyond it
+    - Protects the receiver
+  - level: 2
+    question: What's the difference between flow control and congestion control?
+    nudge: Receiver versus network.
+    key_points:
+    - Flow control protects the receiver
+    - Congestion control protects the network
+    - Congestion window vs receive window; sender uses the minimum
+  - level: 3
+    question: Explain slow start and congestion avoidance.
+    nudge: Exponential then linear.
+    key_points:
+    - 'Slow start: window doubles per RTT until threshold'
+    - 'Congestion avoidance: grows linearly'
+    - 'On loss: cut window (multiplicative decrease)'
+  - level: 4
+    question: Why is TCP throughput poor on a lossy wireless link even when bandwidth is high?
+    nudge: TCP treats loss as...
+    key_points:
+    - Classic TCP treats every loss as congestion
+    - Random wireless loss shrinks the window needlessly
+    - Link-layer retransmission or delay-based algorithms like BBR
+- topic: IP addressing and subnetting
+  levels:
+  - level: 1
+    question: What is an IP address?
+    nudge: Identifies a host on a network.
+    key_points:
+    - Logical address of a network interface
+    - IPv4 32-bit, IPv6 128-bit
+    - Network part and host part
+  - level: 2
+    question: What is a subnet mask and CIDR notation?
+    nudge: /24 means...
+    key_points:
+    - Mask marks the network bits
+    - /24 means 24 network bits, 256 addresses
+    - Hosts in the same subnet talk directly
+  - level: 3
+    question: Why do we have private IP ranges and NAT?
+    nudge: IPv4 ran out.
+    key_points:
+    - IPv4 address shortage
+    - Private ranges (10/8, 172.16/12, 192.168/16) reused inside networks
+    - NAT maps many private addresses to one public one
+  - level: 4
+    question: How many usable hosts are in a /27 subnet and why?
+    nudge: 2 to the power of host bits.
+    key_points:
+    - '5 host bits: 32 addresses'
+    - 'Minus network and broadcast addresses: 30 usable'
+    - Mask 255.255.255.224
+- topic: DNS
+  levels:
+  - level: 1
+    question: What does DNS do?
+    nudge: Names to addresses.
+    key_points:
+    - Translates domain names to IP addresses
+    - Distributed hierarchical system
+    - Record types A, AAAA, CNAME, MX
+  - level: 2
+    question: Walk through what happens when you resolve a domain for the first time.
+    nudge: Recursive resolver.
+    key_points:
+    - Client asks a recursive resolver
+    - Resolver queries root, then TLD, then authoritative servers
+    - Answer cached by TTL
+  - level: 3
+    question: What are the trade-offs of a long versus short DNS TTL?
+    nudge: Caching versus agility.
+    key_points:
+    - 'Long TTL: fewer lookups, faster, but slow to change'
+    - 'Short TTL: quick failover, more queries'
+    - Lower TTL before a planned migration
+  - level: 4
+    question: You changed your server's IP but some users still reach the old server hours later. Why?
+    nudge: Caches.
+    key_points:
+    - Cached records at resolvers, OS and browsers until TTL expires
+    - Some resolvers ignore TTL
+    - Keep the old server running or redirecting during the transition
+- topic: HTTP and HTTPS
+  levels:
+  - level: 1
+    question: What is HTTP?
+    nudge: Request and response.
+    key_points:
+    - Application-layer request/response protocol
+    - Methods GET, POST, PUT, DELETE
+    - Stateless; status codes
+  - level: 2
+    question: What's the difference between GET and POST, and what does idempotent mean?
+    nudge: What happens if it runs twice?
+    key_points:
+    - GET reads, should be safe and cacheable; POST creates or acts
+    - 'Idempotent: repeating has the same effect (GET, PUT, DELETE)'
+    - POST is not idempotent
+  - level: 3
+    question: How does HTTPS keep data safe?
+    nudge: TLS.
+    key_points:
+    - 'TLS handshake: certificate verifies server identity'
+    - Asymmetric crypto to agree a symmetric session key
+    - Symmetric encryption and integrity for the data
+  - level: 4
+    question: Your API is behind a load balancer and users get logged out randomly. What might be wrong?
+    nudge: Where is session state stored?
+    key_points:
+    - Sessions stored in one server's memory
+    - Requests hit different servers
+    - Shared session store (Redis), sticky sessions, or stateless JWT
+- topic: What happens when you type a URL
+  levels:
+  - level: 1
+    question: What happens when you type a URL into a browser and press enter, at a high level?
+    nudge: DNS first.
+    key_points:
+    - DNS lookup for the IP
+    - TCP (and TLS) connection
+    - HTTP request, response, browser renders
+  - level: 2
+    question: Where can caching happen along that path?
+    nudge: Think browser to server.
+    key_points:
+    - Browser cache and DNS cache
+    - CDN / proxy caches
+    - Server-side caches
+  - level: 3
+    question: Which steps add the most latency on a first visit and how are they reduced?
+    nudge: Round trips.
+    key_points:
+    - DNS, TCP handshake and TLS handshake each cost round trips
+    - Keep-alive, connection reuse, TLS 1.3, HTTP/2 or 3
+    - CDNs close to users
+  - level: 4
+    question: The page loads but the images from a CDN don't. Name ways to debug it.
+    nudge: Browser devtools.
+    key_points:
+    - 'Check network tab: status codes, CORS or mixed-content errors'
+    - DNS or certificate issues for the CDN domain
+    - Cache/stale config; curl the URL directly
+- topic: Routing and switching
+  levels:
+  - level: 1
+    question: What does a router do?
+    nudge: Forward packets between networks.
+    key_points:
+    - Forwards packets between networks by destination IP
+    - Uses a routing table
+    - Longest prefix match
+  - level: 2
+    question: What is ARP and why is it needed?
+    nudge: IP to MAC.
+    key_points:
+    - Maps IP addresses to MAC addresses on a local network
+    - Broadcast request, unicast reply
+    - Needed because frames are delivered by MAC
+  - level: 3
+    question: 'Distance vector versus link state routing: what''s the difference?'
+    nudge: What does each router know?
+    key_points:
+    - 'Distance vector: share distances with neighbours (RIP), slow convergence, count-to-infinity'
+    - 'Link state: every router knows topology, runs Dijkstra (OSPF)'
+    - Link state converges faster but costs more memory/CPU
+  - level: 4
+    question: Two hosts are on the same switch with IPs in different subnets. Can they talk directly?
+    nudge: What does a host do when the destination isn't in its subnet?
+    key_points:
+    - Each host sends traffic for other subnets to its default gateway
+    - Without a router they can't talk at IP level
+    - 'Fix: same subnet, or route through a gateway'
+- topic: Network security basics
+  levels:
+  - level: 1
+    question: What is a firewall?
+    nudge: Filter traffic.
+    key_points:
+    - Filters traffic by rules (IP, port, protocol)
+    - Stateless or stateful
+    - Network or host based
+  - level: 2
+    question: 'Symmetric versus asymmetric encryption: what''s the difference?'
+    nudge: One key or two?
+    key_points:
+    - 'Symmetric: same key, fast (AES)'
+    - 'Asymmetric: public/private key pair (RSA, ECC), slower'
+    - TLS uses asymmetric to agree a symmetric key
+  - level: 3
+    question: What is a man-in-the-middle attack and how does TLS prevent it?
+    nudge: Certificates.
+    key_points:
+    - Attacker intercepts and relays traffic
+    - Certificates signed by trusted CAs prove server identity
+    - Client verifies the certificate chain and hostname
+  - level: 4
+    question: Why should a website store password hashes with bcrypt instead of SHA-256?
+    nudge: Speed is the problem.
+    key_points:
+    - 'SHA-256 is fast: easy to brute force'
+    - bcrypt/argon2 are slow and tunable
+    - Built-in salt prevents rainbow tables

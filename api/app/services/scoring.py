@@ -86,7 +86,9 @@ def _biggest_reasons(
 
 
 def topic_score(result: FundamentalsTopicResult) -> float:
-    """A topic scores by the depth reached on its 4-level ladder."""
+    """Phase 5: the judged topic score (answers scored 0-10, weighted by depth). Older results: depth reached."""
+    if result.score is not None:
+        return result.score
     return 0.0 if result.skipped else result.depth_reached / 4 * 100
 
 

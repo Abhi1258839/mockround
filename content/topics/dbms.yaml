@@ -1,6 +1,6 @@
 # Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
-# key_points are server-only: the judge uses them, the browser never sees them.
-# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+# Phase 5: the interviewer rewords each question fresh per interview; the judge scores 0-10 against key_points.
+# key_points are server-only: the browser never sees them. Written in our own words; reviewed by the owner.
 subject: DBMS
 topics:
 - topic: Indexing
@@ -27,9 +27,284 @@ topics:
     - 'Low-selectivity column: random lookups cost more than a scan'
     - Extra storage and cache pressure
   - level: 4
-    question: 'You have an index on (city, age). Which of these can use it: WHERE age = 20, WHERE city = ''Pune'', WHERE city = ''Pune'' AND age > 20?'
+    question: 'You have an index on (city, age). Which of these can use it: WHERE age = 20, WHERE city = ''Pune'', WHERE city = ''Pune'' AND age
+      > 20?'
     nudge: Think about the leftmost-prefix rule.
     key_points:
     - Leftmost-prefix rule
     - city alone and city + age range can use it
     - age alone cannot use it efficiently
+- topic: Normalisation
+  levels:
+  - level: 1
+    question: What is normalisation?
+    nudge: Think about duplicated data.
+    key_points:
+    - Organising tables to reduce redundancy
+    - Avoids update, insert and delete anomalies
+    - Normal forms 1NF, 2NF, 3NF, BCNF
+  - level: 2
+    question: Explain 1NF, 2NF and 3NF briefly.
+    nudge: Think atomic values, partial and transitive dependencies.
+    key_points:
+    - '1NF: atomic values, no repeating groups'
+    - '2NF: no partial dependency on part of a composite key'
+    - '3NF: no transitive dependency of non-key on non-key'
+  - level: 3
+    question: When would you deliberately denormalise?
+    nudge: Think about read-heavy workloads.
+    key_points:
+    - Read-heavy workloads where joins are too costly
+    - Reporting and analytics, caching computed values
+    - 'Cost: duplicate data, harder consistency on writes'
+  - level: 4
+    question: A table (student_id, course_id, instructor) where each instructor teaches one course is in 3NF but not BCNF. Why, and what's the
+      fix?
+    nudge: Is every determinant a candidate key?
+    key_points:
+    - instructor -> course_id, but instructor is not a candidate key
+    - BCNF requires every determinant to be a superkey
+    - Decompose into (student_id, instructor) and (instructor, course_id)
+- topic: Transactions and ACID
+  levels:
+  - level: 1
+    question: What is a transaction?
+    nudge: Think all-or-nothing.
+    key_points:
+    - A group of operations treated as one unit
+    - Either all commit or all roll back
+    - 'Example: bank transfer'
+  - level: 2
+    question: Explain ACID.
+    nudge: Four letters, four guarantees.
+    key_points:
+    - 'Atomicity: all or nothing'
+    - 'Consistency: constraints hold before and after'
+    - 'Isolation: concurrent transactions don''t interfere; Durability: committed data survives crashes'
+  - level: 3
+    question: How does a database guarantee atomicity and durability after a crash?
+    nudge: Think about a log written before the data.
+    key_points:
+    - 'Write-ahead log: changes logged before applied'
+    - Redo committed, undo uncommitted on recovery
+    - Log flushed to disk on commit (fsync)
+  - level: 4
+    question: Two users book the last seat at the same moment. Both read 'seats = 1' and both succeed. What went wrong and how do you prevent
+      it?
+    nudge: Lost update.
+    key_points:
+    - 'Race: read-then-write without locking (lost update)'
+    - SELECT ... FOR UPDATE, or an atomic UPDATE ... WHERE seats > 0
+    - Or optimistic locking with a version column, or serializable isolation
+- topic: Isolation levels
+  levels:
+  - level: 1
+    question: What are isolation levels?
+    nudge: Trade-off between correctness and concurrency.
+    key_points:
+    - Rules for what concurrent transactions can see
+    - Read uncommitted, read committed, repeatable read, serializable
+    - Higher isolation, less concurrency
+  - level: 2
+    question: What are dirty reads, non-repeatable reads and phantom reads?
+    nudge: Think about what changes between two reads.
+    key_points:
+    - 'Dirty read: seeing uncommitted data'
+    - 'Non-repeatable read: same row changes between reads'
+    - 'Phantom: new rows appear for the same query'
+  - level: 3
+    question: Why not run everything at serializable?
+    nudge: What does it cost?
+    key_points:
+    - More locking or more aborted transactions
+    - Lower throughput, more retries
+    - Many apps are fine with read committed
+  - level: 4
+    question: Under snapshot isolation, two doctors both go off call because each saw the other still on call. What anomaly is this and how do
+      you stop it?
+    nudge: Write skew.
+    key_points:
+    - 'Write skew: each transaction reads overlapping data, writes different rows'
+    - Snapshot isolation doesn't prevent it
+    - Serializable isolation, or lock the rows read (FOR UPDATE), or a constraint
+- topic: Joins
+  levels:
+  - level: 1
+    question: What is a join? Name the types.
+    nudge: Combining rows from tables.
+    key_points:
+    - Combines rows from tables on a condition
+    - Inner, left, right, full outer, cross
+    - Self-join for a table with itself
+  - level: 2
+    question: What's the difference between an inner join and a left join?
+    nudge: What happens to rows with no match?
+    key_points:
+    - 'Inner: only matching rows'
+    - 'Left: all left rows, NULLs where no match'
+    - Used to find missing matches (WHERE right.id IS NULL)
+  - level: 3
+    question: How does a database execute a join? Compare nested loop, hash and merge joins.
+    nudge: Think about indexes and sorted input.
+    key_points:
+    - 'Nested loop: good for small outer side or indexed inner'
+    - 'Hash join: build hash on smaller table, good for large equality joins'
+    - 'Merge join: both inputs sorted on the key'
+  - level: 4
+    question: A LEFT JOIN with a WHERE condition on the right table returns fewer rows than expected. Why?
+    nudge: Where does a NULL go in a WHERE filter?
+    key_points:
+    - 'WHERE on right columns filters out NULL rows: becomes an inner join'
+    - Move the condition into the ON clause
+    - Or explicitly allow IS NULL
+- topic: Keys and constraints
+  levels:
+  - level: 1
+    question: What is a primary key and a foreign key?
+    nudge: Think about uniqueness and references.
+    key_points:
+    - Primary key uniquely identifies each row, not null
+    - Foreign key references a key in another table
+    - Enforces referential integrity
+  - level: 2
+    question: What's the difference between a primary key and a unique key?
+    nudge: Think about NULLs and how many per table.
+    key_points:
+    - One primary key per table, never NULL
+    - Many unique constraints; NULLs usually allowed
+    - Both create unique indexes
+  - level: 3
+    question: 'Natural key or surrogate key: which would you choose and why?'
+    nudge: What if the natural value changes?
+    key_points:
+    - Surrogate (auto id/UUID) is stable and compact
+    - Natural keys can change and are often wide
+    - Keep a unique constraint on the natural key anyway
+  - level: 4
+    question: You delete a customer who has orders. What can happen depending on the foreign key setup?
+    nudge: Think ON DELETE options.
+    key_points:
+    - 'Default RESTRICT/NO ACTION: delete fails'
+    - CASCADE deletes the orders too
+    - SET NULL keeps orders without customer; choose per business rule
+- topic: SQL queries
+  levels:
+  - level: 1
+    question: What's the difference between WHERE and HAVING?
+    nudge: Before or after grouping?
+    key_points:
+    - WHERE filters rows before grouping
+    - HAVING filters groups after aggregation
+    - HAVING can use aggregates like COUNT
+  - level: 2
+    question: How would you find the second highest salary?
+    nudge: Think about DISTINCT and ordering, or a subquery.
+    key_points:
+    - ORDER BY salary DESC with DISTINCT, OFFSET 1 LIMIT 1
+    - Or MAX(salary) WHERE salary < (SELECT MAX(salary))
+    - Handle ties and the no-result case
+  - level: 3
+    question: What are window functions and why use them over GROUP BY?
+    nudge: Keep the rows, add an aggregate.
+    key_points:
+    - Compute across related rows without collapsing them
+    - ROW_NUMBER, RANK, running SUM OVER (PARTITION BY ... ORDER BY ...)
+    - Top-n per group, running totals
+  - level: 4
+    question: Why can 'WHERE col NOT IN (subquery)' return no rows at all?
+    nudge: What if the subquery returns a NULL?
+    key_points:
+    - Any NULL in the list makes NOT IN unknown for every row
+    - 'Result: no rows'
+    - Use NOT EXISTS or filter NULLs
+- topic: Concurrency control and locking
+  levels:
+  - level: 1
+    question: Why does a database need locking?
+    nudge: Concurrent writes to the same row.
+    key_points:
+    - Prevent concurrent transactions from corrupting data
+    - Shared locks for reads, exclusive for writes
+    - Ensures isolation
+  - level: 2
+    question: 'Optimistic versus pessimistic locking: what''s the difference?'
+    nudge: Lock first or check at the end?
+    key_points:
+    - 'Pessimistic: lock before reading/writing'
+    - 'Optimistic: check a version at commit, retry on conflict'
+    - Optimistic suits low contention
+  - level: 3
+    question: What is MVCC and why do readers not block writers in it?
+    nudge: Multiple versions of a row.
+    key_points:
+    - Each write creates a new row version
+    - Readers see a snapshot from their start time
+    - 'Costs: old versions need cleanup (vacuum)'
+  - level: 4
+    question: Two transactions update rows A and B in opposite orders and both hang. What happened and how is it handled?
+    nudge: Each waits on the other.
+    key_points:
+    - 'Deadlock: circular wait on locks'
+    - Database detects it and aborts one transaction
+    - Prevent by locking in a consistent order and short transactions
+- topic: Scaling databases
+  levels:
+  - level: 1
+    question: What is replication?
+    nudge: Copies of the data.
+    key_points:
+    - Copies of data on multiple servers
+    - Primary handles writes, replicas serve reads
+    - Improves availability and read throughput
+  - level: 2
+    question: What's the difference between replication and sharding?
+    nudge: Same data or split data?
+    key_points:
+    - Replication copies the same data
+    - Sharding splits data across servers by a key
+    - Sharding scales writes and storage
+  - level: 3
+    question: What problems does reading from replicas cause?
+    nudge: Replication lag.
+    key_points:
+    - 'Asynchronous lag: stale reads'
+    - Read-your-own-writes may fail
+    - 'Fix: read from primary after writes, or session stickiness'
+  - level: 4
+    question: You shard users by user_id % 4 and now need 5 shards. What's the problem and a better scheme?
+    nudge: How many keys move?
+    key_points:
+    - Modulo change moves almost every key
+    - Consistent hashing or many virtual shards mapped to nodes
+    - Only a fraction of keys move
+- topic: SQL vs NoSQL
+  levels:
+  - level: 1
+    question: What's the difference between SQL and NoSQL databases?
+    nudge: Schema and data model.
+    key_points:
+    - 'SQL: relational tables, fixed schema, joins, ACID'
+    - 'NoSQL: document, key-value, column, graph; flexible schema'
+    - NoSQL often built for horizontal scale
+  - level: 2
+    question: When would you pick a document database like MongoDB?
+    nudge: Think about data shape and access patterns.
+    key_points:
+    - Data naturally nested and read together
+    - Schema evolves often
+    - Few cross-document joins needed
+  - level: 3
+    question: What does the CAP theorem say, and what does it mean in practice?
+    nudge: During a network partition you must choose.
+    key_points:
+    - During a partition, choose consistency or availability
+    - Without partitions you can have both
+    - Systems choose per operation; PACELC adds latency vs consistency
+  - level: 4
+    question: You stored orders embedded inside user documents in MongoDB. Now you need 'all orders over 5000 last week' across users. What's
+      the issue?
+    nudge: Access pattern changed.
+    key_points:
+    - Data model fits one access pattern, not cross-user queries
+    - Unbounded document growth
+    - Move orders to their own collection with indexes, or use a relational store

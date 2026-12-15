@@ -46,6 +46,19 @@ class Settings(BaseSettings):
     live_twists: bool = True
     max_chat_turns_per_problem: int = 30
 
+    # Phase 5: rounds 2 and 3.
+    llm_model_embed: str = "gemini-embedding-001"  # free-tier embeddings for the Round 3 comparison
+    embed_dimensions: int = 768
+    fundamentals_minutes: int = 15
+    fundamentals_topic_seconds: int = 180  # move on after ~3 min on one topic
+    resume_minutes: int = 10
+    resume_claim_seconds: int = 150  # move on after ~2.5 min on one claim
+    # The relative half of the Round 3 score stays hidden until this many other interviews of the
+    # same role have been judged; until then Round 3 = the absolute (rubric) score.
+    resume_compare_min_interviews: int = 50
+    resume_compare_neighbours: int = 20
+    resume_college_min_peers: int = 5
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
