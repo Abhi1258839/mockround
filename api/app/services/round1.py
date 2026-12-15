@@ -12,7 +12,7 @@ from uuid import UUID
 
 import asyncpg
 
-from app.ai.interviewer import Turn, grade_explanation
+from app.ai.interviewer import Turn
 from app.ai.judge import judge_code
 from app.ai.judge_stub import meaningful_lines, placeholder_review
 from app.ai.llm import LLM, LLMError
@@ -189,17 +189,29 @@ async def review_code(
     return await judge_code(llm, problem, code, language, approach_text)
 
 
-async def explanation_points(
-    llm: LLM | None, problem: dict[str, Any], p: dict[str, Any], approach: list[Turn], followups: list[Turn]
-) -> float:
-    answered = sum(1 for t in followups if t.speaker == "user")
-    formula = scoring.explanation_score(bool(approach and any(t.speaker == "user" for t in approach)), answered)
-    if llm is None or not (answered or any(t.speaker == "user" for t in approach)):
-        return float(formula)
-    kp = {f["question"]: f.get("key_points", []) for f in problem.get("followups") or []}
-    asked = {q: kp.get(q, []) for q in p.get("followups", [])}
-    try:
-        return (await grade_explanation(llm, approach, followups, {**kp, **asked})).score
-    except LLMError:
-        log.warning("explanation grading failed; using the count-based formula")
-        return float(formula)
+def explanation_from_state(p: dict[str, Any]) -> float:
+    """Explanation + follow-ups, out of 25: the judge's approach grade (0-7) plus each follow-up's judged
+    score (0-10) scaled to an equal share of 18. Unanswered questions earn 0. Without the live judge
+    (no AI key) the count-based formula is used instead."""
+    if p.get("approach_points") is None:
+        return float(scoring.explanation_score(bool(p.get("approach_given")), 0))
+    questions = p.get("followups") or []
+    judged = [a for a in p.get("fu_assess") or [] if a]
+    share = 18 / len(questions) if questions else 0
+    return float(round(p["approach_points"] + sum(a["score"] / 10 * share for a in judged)))
+
+
+async def rescore(conn: Conn, round_id: UUID, index: int, p: dict[str, Any]) -> tuple[float, float]:
+    """Store the new explanation points and problem score after a judged follow-up answer."""
+    sub = await conn.fetchrow(
+        "select id, review, hints_used from public.code_submissions where round_id = $1 and problem_index = $2",
+        round_id,
+        index,
+    )
+    assert sub is not None
+    explanation = explanation_from_state(p)
+    score = scoring.problem_score(JudgeReview.model_validate(sub["review"]), explanation, sub["hints_used"])
+    await conn.execute(
+        "update public.code_submissions set explanation = $1, score = $2 where id = $3", explanation, score, sub["id"]
+    )
+    return explanation, score

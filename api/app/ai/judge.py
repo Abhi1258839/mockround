@@ -39,6 +39,7 @@ class JudgeOut(BaseModel):
     code_quality: Part
     bugs: list[Bug] = []
     weak_spots_for_followups: list[str] = []
+    approach_explanation: Part | None = None
     followup_questions: list[str] = Field(default=[], max_length=6)
     fully_correct: bool
     confidence: Literal["high", "medium", "low"]
@@ -69,6 +70,8 @@ def to_review(o: JudgeOut, fallback_followups: list[str]) -> JudgeReview:
         fully_correct=o.fully_correct and all_match,
         confidence=o.confidence,
         approach_summary=o.approach_summary,
+        approach_score=_clamp(o.approach_explanation.score, 7) if o.approach_explanation else 0.0,
+        approach_reason=o.approach_explanation.reason if o.approach_explanation else "",
     )
 
 
@@ -104,11 +107,11 @@ def _input(problem: dict[str, Any], code: str, language: str, approach: str) -> 
 async def judge_code(llm: LLM, problem: dict[str, Any], code: str, language: str, approach: str) -> JudgeReview:
     fallback = [f["question"] for f in problem.get("followups") or []]
     user = _input(problem, code, language, approach)
-    first = to_review(await llm.json(prompt("judge_code.v1"), user, JudgeOut, "strong", 0.1), fallback)
+    first = to_review(await llm.json(prompt("judge_code.v2"), user, JudgeOut, "strong", 0.1), fallback)
     contradicts = any(not t.match for t in first.traces) and first.correctness.score >= 35
     if first.confidence != "low" and not contradicts:
         return first
-    second = to_review(await llm.json(prompt("judge_code.v1"), user, JudgeOut, "strong", 0.4), fallback)
+    second = to_review(await llm.json(prompt("judge_code.v2"), user, JudgeOut, "strong", 0.4), fallback)
     if first.fully_correct != second.fully_correct or abs(code_points(first) - code_points(second)) > 10:
         avg = first.model_copy(deep=True)
         for name in MAX:

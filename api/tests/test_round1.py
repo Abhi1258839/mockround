@@ -11,7 +11,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
-from app.ai.interviewer import ChatOut, GradeOut
+from app.ai.interviewer import AssessOut, ChatOut
 from app.ai.judge import JudgeOut, judge_code, to_review
 from app.ai.llm import GeminiLLM, LLMError, LLMQuotaError, Tier
 from app.ai.twist import CheckOut, TwistOut, make_twist, normalise
@@ -71,6 +71,7 @@ def judge_out(score: float = 35, fully: bool = True, conf: str = "high", match: 
         "code_quality": {"score": 9, "reason": "ok"},
         "bugs": [],
         "weak_spots_for_followups": ["duplicates"],
+        "approach_explanation": {"score": 5, "reason": "clear idea"},
         "followup_questions": ["What if all values are equal?", "Why a hash map?", "Space?"],
         "fully_correct": fully,
         "confidence": conf,
@@ -217,10 +218,11 @@ async def test_round_one_live_end_to_end(app_client: Any, new_user: Any) -> None
             TwistOut: lambda u: TWIST,
             CheckOut: checker_agreeing,
             JudgeOut: lambda u: judge_out(),
-            ChatOut: lambda u: (
-                {"say": "Okay.", "action": "next"} if "followup" in u else {"say": "Why that?", "action": "probe"}
-            ),
-            GradeOut: lambda u: {"score": 21, "reason": "clear"},
+            ChatOut: lambda u: {"say": "Why that?", "action": "probe"},
+            AssessOut: [
+                {"score": 4, "verdict": "partial", "note": "vague", "say": "Which index wins?", "action": "probe"},
+                {"score": 8, "verdict": "correct", "note": "good", "say": "Okay.", "action": "next"},
+            ],
         }
     )
     app.state.llm = llm
@@ -252,18 +254,28 @@ async def test_round_one_live_end_to_end(app_client: Any, new_user: Any) -> None
         assert r.status_code == 200, r.text
         assert r.json()["fullyCorrect"] and not r.json()["placeholder"]
 
+        # Each follow-up answer is judged before points are given: first a vague answer and a probe...
+        r = await client.post(f"/sessions/{sid}/chat", json={"problemIndex": 0, "text": "It works."}, headers=headers)
+        body = r.json()
+        assert body["reply"] == "Which index wins?" and body["followupIndex"] == 0
+        assert body["assessment"]["score"] == 4 and body["explanation"] == round(5 + 0.4 * 6)
+        # ...then a better answer, which replaces the score for that question and moves on.
         r = await client.post(
-            f"/sessions/{sid}/chat", json={"problemIndex": 0, "text": "All equal works."}, headers=headers
+            f"/sessions/{sid}/chat", json={"problemIndex": 0, "text": "The earlier one."}, headers=headers
         )
         body = r.json()
         assert body["reply"] == "Okay. Why a hash map?" and body["followupIndex"] == 1
+        assert body["explanation"] == round(5 + 0.8 * 6)
 
-        s = (await client.post(f"/sessions/{sid}/next", json={}, headers=headers)).json()
+        s = (await client.post(f"/sessions/{sid}/next", json={"followupsAnswered": 4}, headers=headers)).json()
         p0 = s["coding"]["problems"][0]
-        assert p0["explanation"] == 21 and p0["score"] == 35 + 20 + 10 + 9 + 21 - 5
+        # Unanswered questions earn nothing, whatever the browser reports.
+        assert p0["explanation"] == 10 and p0["score"] == 35 + 20 + 10 + 9 + 10 - 5
+        assert len(p0["assessments"]) == 1
         assert s["coding"]["current"] == 1
 
         names = [c[0] for c in llm.calls]
-        assert names.count("TwistOut") == 2 and names.count("JudgeOut") == 1 and names.count("GradeOut") == 1
+        assert names.count("JudgeOut") == 1 and names.count("AssessOut") == 2
+        assert ("AssessOut", "strong") in llm.calls
     finally:
         app.state.llm = None

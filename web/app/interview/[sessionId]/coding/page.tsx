@@ -19,6 +19,7 @@ import { useCountdown, useScriptedReply } from "@/lib/interview/hooks";
 import { currentPath, nextRound, roundNumber, roundPath, ROUND_LABEL, ROUND_MINUTES, toMillis } from "@/lib/interview/flow";
 import { newId, type LocalProblem, type LocalState } from "@/lib/interview/session";
 import { explanationEstimate, FOLLOWUPS_PER_PROBLEM, hintPenalty, MAX_HINTS } from "@/lib/interview/display";
+import type { Assessment } from "@/lib/types";
 import { APPROACH_QUESTION } from "@/lib/interview/scripts";
 import type { Language } from "@/lib/types";
 
@@ -99,6 +100,8 @@ export default function CodingPage() {
             followupsAnswered: p.followupsAnswered + 1,
           })),
         );
+        // The server judged the answer and updated the score; show its numbers, never a local guess.
+        if (r.assessment) setServer(await api.session(server.id));
       }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "The interviewer didn't answer. Try again.");
@@ -238,7 +241,11 @@ export default function CodingPage() {
   // ---- Review and follow-ups ----
   if (coding.stage === "review" && sp.review) {
     const review = sp.review;
-    const explanation = explanationEstimate(ps.approachGiven || Boolean(sp.explanation), ps.followupsAnswered);
+    // Live judge: explanation points come from the server (judged approach + judged answers).
+    // Without an AI key (placeholder review) the old count-based estimate is shown.
+    const explanation = review.placeholder
+      ? explanationEstimate(ps.approachGiven || Boolean(sp.explanation), ps.followupsAnswered)
+      : (sp.explanation ?? 0);
     const codeOnly = review.correctness.score + review.efficiency.score + review.edgeCases.score + review.codeQuality.score;
     const score = Math.max(0, Math.min(100, codeOnly + explanation - hintPenalty(sp.hintsUsed)));
     const lastIsAi = ps.followupChat.at(-1)?.speaker === "ai";
@@ -260,6 +267,19 @@ export default function CodingPage() {
               </p>
             )}
             {review.approachSummary && <p className="text-sm text-muted">Your approach: {review.approachSummary}</p>}
+            {!review.placeholder && (
+              <div className="space-y-1 text-sm">
+                <p className="font-medium">Explanation, judged</p>
+                <p className="text-muted">
+                  Approach before coding: {review.approachScore ?? 0}/7{review.approachReason ? `. ${review.approachReason}` : ""}
+                </p>
+                {(sp.assessments ?? []).map((a: Assessment, k: number) => (
+                  <p key={k} className={a.verdict === "correct" ? "text-success" : a.verdict === "partial" ? "text-warning" : "text-error"}>
+                    Follow-up {k + 1}: {a.score}/10 ({a.verdict.replace("_", " ")}){a.note ? `. ${a.note}` : ""}
+                  </p>
+                ))}
+              </div>
+            )}
             <RubricTable review={review} explanation={explanation} explanationPending={moreQuestions || lastIsAi} hintsUsed={sp.hintsUsed} />
             <p className="text-sm">
               Confidence: <Badge tone={review.confidence === "low" ? "warning" : "accent"}>{review.confidence}</Badge>

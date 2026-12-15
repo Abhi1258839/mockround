@@ -81,6 +81,8 @@ class JudgeReview(ApiModel):
     fully_correct: bool
     confidence: Literal["high", "medium", "low"]
     approach_summary: str = ""
+    approach_score: float | None = None  # 0-7, the judge's grade of the approach explanation
+    approach_reason: str = ""
     placeholder: bool = False
 
 
@@ -95,6 +97,7 @@ class CodingProblemView(ApiModel):
     explanation: float | None = None
     score: float | None = None
     fully_correct: bool | None = None
+    assessments: list[Assessment] = []
     preparing: bool = False  # the live twist is still being written and checked
 
 
@@ -223,10 +226,20 @@ class ChatRequest(ApiModel):
     language: Language = "cpp"
 
 
+class Assessment(ApiModel):
+    question: str
+    score: float  # 0-10
+    verdict: Literal["correct", "partial", "wrong", "no_answer"]
+    note: str = ""
+
+
 class ChatResponse(ApiModel):
     reply: str
     followup_index: int = 0
     followups_done: bool = False
+    assessment: Assessment | None = None  # the judged answer, in the follow-up stage
+    explanation: float | None = None  # current explanation points (0-25), recomputed after each judged answer
+    score: float | None = None  # current problem score
 
 
 class FundamentalsTopicResult(ApiModel):
