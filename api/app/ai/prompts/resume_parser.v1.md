@@ -4,7 +4,8 @@ Return only JSON:
 {
   "projects": [{"name": "...", "summary": "one line: what it does", "stack": ["technologies"], "type": "short project type, e.g. web app, mobile app, ML model, data pipeline, CLI tool, embedded system, game", "ownership": "what the student says they personally built or did, one short line, no names of people or companies", "claims": ["specific checkable claims: numbers, scale, results"]}],
   "skills": ["languages, frameworks, tools"],
-  "experience": [{"org": "...", "title": "...", "period": "..."}]
+  "experience": [{"org": "...", "title": "...", "period": "..."}],
+  "college": "the institution of the student's current or most recent engineering degree, as written (e.g. \"IIT Bombay\"), or \"\" if none"
 }
 
 Rules:

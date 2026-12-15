@@ -36,6 +36,7 @@ class ResumeParseOut(BaseModel):
     projects: list[ProjectOut] = []
     skills: list[str] = []
     experience: list[ExperienceOut] = []
+    college: str = Field(default="", max_length=200)
 
 
 _PII = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d\s-]{8,}\d)|https?://\S+")
@@ -74,6 +75,7 @@ async def parse_resume(llm: LLM, text: str) -> dict[str, Any]:
         ],
         "skills": list(dict.fromkeys(s.strip() for s in out.skills if s.strip()))[:30],
         "experience": [e.model_dump() for e in out.experience[:6]],
+        "college": scrub(out.college),
     }
 
 

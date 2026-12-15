@@ -76,6 +76,22 @@ def test_percentile_and_combine() -> None:
     assert compare.norm_college("  IIT   Test ") == "iit test"
 
 
+def test_college_matching_handles_abbreviations() -> None:
+    content = load_content(ROOT / "content")
+    cases = {
+        "IIT Bombay": "Indian Institute of Technology Bombay",
+        "B.Tech CSE, NIT Trichy": "National Institute of Technology Tiruchirappalli",
+        "IIIT Hyderabad": "International Institute of Information Technology Hyderabad",
+        "BITS Pilani": "Birla Institute of Technology and Science, Pilani",
+        "MNNIT Allahabad": "Motilal Nehru National Institute of Technology Allahabad",
+    }
+    for text, name in cases.items():
+        m = content.match_college(text)
+        assert m is not None and m.name == name, text
+    assert content.match_college("NIT") is None
+    assert content.match_college("RV College of Engineering") is None
+
+
 def test_college_factor_and_lookup() -> None:
     content = load_content(ROOT / "content")
     iitm = content.college("indian institute of technology  madras")
@@ -135,6 +151,7 @@ class FakeLLM:
                     }
                 ],
                 skills=["Python"],
+                college="B.Tech CSE, NIT Trichy",
             )
         if schema is resume_ai.LadderOut:
             return schema(action="next", say="Okay. Fake next question?")
@@ -161,10 +178,13 @@ async def run_user(client: httpx.AsyncClient, h: dict[str, str], college: str) -
     assert info["parseStatus"] == "done", info
     project = info["content"]["projects"][0]
     assert "@" not in project["ownership"] and project["type"] == "web app"
+    assert info["content"]["college"] == "National Institute of Technology Tiruchirappalli"
     # The correction screen: rename the project.
     project["name"] = "Study Copilot v2"
     r = await client.put(f"/resumes/{info['id']}", headers=h, json=info["content"])
     assert r.status_code == 200 and r.json()["confirmed"]
+    prefilled = (await client.get("/profile", headers=h)).json()
+    assert prefilled["college"] == "National Institute of Technology Tiruchirappalli" and prefilled["collegeListed"]
     profile = (await client.put("/profile", headers=h, json={"college": college})).json()
     assert profile["college"] == " ".join(college.split())
 

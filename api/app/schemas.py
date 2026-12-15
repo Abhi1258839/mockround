@@ -424,6 +424,7 @@ class ResumeContent(ApiModel):
     projects: list[ResumeProject] = Field(default=[], max_length=8)
     skills: list[str] = Field(default=[], max_length=40)
     experience: list[ResumeExperience] = Field(default=[], max_length=8)
+    college: str | None = Field(default=None, max_length=200)  # read from the education section
 
 
 class Profile(ApiModel):

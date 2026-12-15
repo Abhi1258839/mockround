@@ -21,6 +21,7 @@ from pypdf.errors import PyPdfError
 
 from app.ai import resume_ai
 from app.ai.llm import LLM, LLMError
+from app.content import get_content
 from app.db.pool import Database
 from app.schemas import ResumeContent, ResumeInfo
 from app.services.errors import SessionError
@@ -93,6 +94,9 @@ async def parse_and_save(db: Database, llm: LLM | None, resume_id: UUID, data: b
             error = "Automatic reading needs the server's AI key. Fill in your projects below."
         else:
             parsed = await resume_ai.parse_resume(llm, text)
+            # Match the college to the NIRF list ("IIT Bombay" -> "Indian Institute of Technology Bombay").
+            c = get_content().college(parsed.get("college"))
+            parsed["college"] = c.name if c else None
             if not parsed["projects"] and not parsed["skills"]:
                 error = "We couldn't find projects or skills in this PDF. Fill them in below."
                 parsed = None
@@ -111,6 +115,14 @@ async def parse_and_save(db: Database, llm: LLM | None, resume_id: UUID, data: b
             "done" if parsed is not None else "failed",
             error,
         )
+        if parsed and parsed.get("college"):
+            # Pre-fill the profile's college if the student hasn't set one; they confirm it on the check screen.
+            await conn.execute(
+                "update public.profiles set college = $2 where id = "
+                "(select user_id from public.resumes where id = $1) and coalesce(college, '') = ''",
+                resume_id,
+                parsed["college"],
+            )
 
 
 async def reparse(db: Database, storage: Storage, llm: LLM | None, user_id: UUID, resume_id: UUID) -> ResumeInfo:
@@ -153,6 +165,7 @@ async def save_content(db: Database, user_id: UUID, resume_id: UUID, content: Re
         ],
         "skills": [s.strip()[:40] for s in content.skills if s.strip()],
         "experience": [e.model_dump() for e in content.experience],
+        "college": content.college,
     }
     async with db.service() as conn:
         done = await conn.execute(

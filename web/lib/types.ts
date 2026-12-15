@@ -183,6 +183,8 @@ export interface ResumeContent {
   projects: ResumeProject[];
   skills: string[];
   experience: ResumeExperience[];
+  /** Read from the education section and matched to the college list. */
+  college?: string | null;
 }
 
 export interface ResumeInfo {

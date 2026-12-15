@@ -102,7 +102,7 @@ export default function ResumeCheckPage() {
         <ResumeForm
           key={current.id}
           info={current}
-          initialCollege={profile.data?.college ?? ""}
+          initialCollege={profile.data?.college || current.content?.college || ""}
           onSaved={setInfo}
         />
       )}
@@ -223,7 +223,7 @@ function ResumeForm({
         />
       </Card>
 
-      <CollegePicker value={college} onChange={setCollege} />
+      <CollegePicker value={college} onChange={setCollege} fromResume={!!info.content?.college && college === info.content.college} />
 
       {error && (
         <p role="alert" className="text-sm text-error">
@@ -252,13 +252,22 @@ const TIER_LABEL: Record<CollegeOption["tier"], string> = {
 };
 
 /** Pick your college from the NIRF list, or type another (it then counts as a private college). */
-function CollegePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function CollegePicker({
+  value,
+  onChange,
+  fromResume,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  fromResume: boolean;
+}) {
   const list = useApi(api.colleges);
   const options = list.data ?? [];
   const match = options.find((c) => c.name.toLowerCase() === value.trim().toLowerCase());
   return (
     <Card className="space-y-2">
       <Eyebrow>College</Eyebrow>
+      {fromResume && <p className="text-sm text-muted">Read from your resume. Confirm it, or pick the right one.</p>}
       <input
         aria-label="College"
         list="college-options"
