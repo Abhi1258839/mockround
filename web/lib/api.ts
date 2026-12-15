@@ -14,6 +14,8 @@ import type {
   NewExperience,
   NextRequest,
   PatternProgress,
+  Profile,
+  ResumeContent,
   ProgressView,
   ResumeInfo,
   Role,
@@ -21,6 +23,7 @@ import type {
   ScorecardView,
   SessionView,
   SubjectProgress,
+  TalkAction,
 } from "@/lib/types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -98,6 +101,11 @@ export const api = {
     return request<ResumeInfo>("POST", "/resumes", form);
   },
 
+  saveResume: (id: string, content: ResumeContent) => request<ResumeInfo>("PUT", `/resumes/${id}`, content),
+  parseResumeAgain: (id: string) => request<ResumeInfo>("POST", `/resumes/${id}/parse`),
+  profile: () => request<Profile>("GET", "/profile"),
+  saveProfile: (p: Profile) => request<Profile>("PUT", "/profile", p),
+
   createSession: (body: CreateSession) => request<SessionView>("POST", "/sessions", body),
   session: (id: string) => request<SessionView>("GET", `/sessions/${id}`),
   hint: (id: string, problemIndex: number) =>
@@ -107,5 +115,7 @@ export const api = {
   chat: (id: string, body: { problemIndex: number; text: string; code?: string; language?: Language }) =>
     request<ChatReply>("POST", `/sessions/${id}/chat`, body),
   next: (id: string, body: NextRequest = {}) => request<SessionView>("POST", `/sessions/${id}/next`, body),
+  talk: (id: string, action: TalkAction, text = "") =>
+    request<SessionView>("POST", `/sessions/${id}/talk`, { action, text }),
   scorecard: (id: string) => request<ScorecardView>("GET", `/sessions/${id}/scorecard`),
 };

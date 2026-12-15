@@ -265,3 +265,39 @@ Newest entries at the bottom of each phase.
 - **Problem:** The screen added 5 points per follow-up answer on its own (a Phase 1 estimate), so points appeared without any judging. Follow-up questions could drift into generic bank questions, and after one probe an answer was accepted with "Okay." unjudged.
 - **Decision:** The judge prompt (`judge_code.v2`) now writes exactly 4 questions tied to the student's code (their bug or trickiest input, complexity of *their* code, an edge case they miss, a design choice), quoting their lines or variables, and grades the approach explanation (0–7). Every follow-up answer goes to a strong-model assessor (`followup_assessor.v1`) with the student's code, the judge's findings and the reference solution; it scores 0–10 and decides probe or move on. Explanation = approach (0–7) + each question's judged score scaled to 18/number of questions; unanswered questions earn 0. The screen shows only the server's numbers and each answer's verdict.
 - **Trade-offs:** One strong-model call per follow-up answer instead of a fast one, plus no separate grading call at the end: about the same total calls on the free tier, slower per reply (a few seconds).
+
+## Phase 5 — Rounds 2 and 3 (15 Dec 2026)
+
+### Topic content: 10 topics per SDE-intern subject, written once, reviewed by the owner
+- **Decision:** `content/topics/{dsa,oop,dbms,os,cn}.yaml` each have 10 topics × 4 depth levels (definition → why/how → trade-offs → tricky scenario), with a question, a nudge and 2–3 key points per level, in our own words. Other roles' subjects (system design, statistics, ML, digital electronics, C) keep their one-topic seed for now.
+- **Why:** Fixed key points keep scores comparable across interviews; 10 topics is enough variety for the first users. Adding topics is a YAML edit.
+- **Trade-offs:** Needs human review for accuracy before many students rely on it.
+
+### Round 2: server-driven ladder, fresh questions per topic, judge per answer
+- **Decision:** At session creation the server picks one topic per subject (heavier subjects first; weak topics up to 3x as likely; topics from the last 3 interviews 10x less likely). When a topic starts, one fast-model call rewrites all 4 ladder questions and nudges (`interviewer_fundamentals.v1`); if it fails, the YAML questions are used. Every answer is scored 0–10 by a separate strong-model judge (`judge_fundamentals.v1`) against that level's key points. Score ≥ 6 → one level deeper; below 6 → one nudge (the second answer is capped at 7), then move on; ~3 min per topic. Topic score = level scores weighted 1 / 1.5 / 2 / 2.5 (deeper counts more), 0–100; round = topic scores weighted by the role's subject weights; `topic_scores` keeps a running average.
+- **Why:** Rewriting the 4 questions in one call (not one call per question) keeps it to ~5 fast calls + ~12–15 strong calls per round on the free tier. Interviewer and judge stay separate (CLAUDE.md 4).
+- **Alternatives:** One call per turn that both judges and asks (cheaper, but the judge would be inflated by the conversation); per-question rewording (more calls).
+- **Trade-offs:** The next question doesn't react to the exact wording of the previous answer; the nudge is written up front.
+
+### One `POST /sessions/{id}/talk` endpoint for Rounds 2 and 3
+- **Decision:** `{action: start | answer | skip | end, text}`; the server owns all state (`rounds.details`), writes both sides of the transcript to `turns`, and returns the whole session view. The browser no longer reports results; Phase 2's `fundamentals`/`resumeAnswered` fields in `/next` are kept only for interviews created before Phase 5.
+- **Why:** Same lean REST pattern as Round 1 (see Phase 4); refresh-safe; nothing scored in the browser.
+
+### Resume parsing: pypdf + one Gemini call, then a correction screen
+- **Decision:** On upload, a background task extracts text with `pypdf` (first 6 pages) and one strong-model call (`resume_parser.v1`) returns projects (name, summary, stack, type, what the student owned, claims), skills and experience. Emails, phone numbers and links are scrubbed. The student checks and edits it on `/resume`; Round 3 uses the corrected version. Scanned PDFs or failures show a clear message and an empty form to fill in by hand.
+- **Why:** `pypdf` is small and pure Python (new dependency, recorded here). No RAG is needed: a resume fits in one prompt.
+- **Alternatives:** Sending the PDF to Gemini directly (handles scanned PDFs, but more tokens and the LLM wrapper is text-only); a Celery worker (the scale-up path, CLAUDE.md 4).
+- **Trade-offs:** The task lives in the API process; if Render restarts mid-parse, the status shows "took too long" after 3 minutes and the student presses "Try again".
+
+### Round 3: interviewer per answer (fast), judge per claim (strong), background judging
+- **Decision:** Claims = up to 4 projects with the most detail, then internship entries if fewer than 3. The first question of each claim is a template; after each answer a fast-model call (`interviewer_resume.v1`) decides "probe once" or "next step" and writes the question; the server enforces one probe per step and ~2.5 min per claim. When a claim ends, the strong-model judge (`judge_resume.v1`) scores ownership, depth, clarity, honesty (0–25 each) in a background task; closing the round waits for it and judges anything missing.
+- **Why:** CLAUDE.md 10 says the judge scores from the transcript; per-claim judging is ~4 strong calls instead of ~15, and background judging hides its latency.
+
+### Round 3 score = 50% absolute + 50% relative, from a comparison over past claims (pgvector)
+- **Decision (agreed with the owner, 15 Dec 2026):** Each judged claim is stored in `resume_claim_records` (server-only, RLS on, no browser role access): role, college (student-entered on the resume screen, with a note that it's only used for comparison), project type, stack, claimed ownership, the judge's score and reason, and an embedding of the anonymised project summary (Gemini `gemini-embedding-001`, 768 dimensions, free tier). No names, contact details or raw resume text. For each new claim the server retrieves the 20 most similar past claims for the same role (cosine distance, HNSW index) and takes the student's percentile; the same within their college (needs at least 5 peers). Round 3 = 0.5 × rubric + 0.5 × relative percentile. The relative half stays hidden (score = rubric only) until `RESUME_COMPARE_MIN_INTERVIEWS` (default 50) other interviews exist for the role.
+- **Why:** A percentile against similar projects says "how you compare with students who built similar things", which a rubric alone can't.
+- **Alternatives:** Rubric only (CLAUDE.md 10 originally); comparing on college alone (too few peers per college).
+- **Trade-offs:** Early students' relative scores depend on who came before; the gate and the 50/50 split limit that. College is shown as context and never used as a filter for the main score. Sample-resume interviews and no-AI runs are not stored.
+
+### Errors module
+- **Decision:** `SessionError` moved to `app/services/errors.py` so the round modules don't import the session manager (no import cycles).

@@ -65,6 +65,13 @@ export default function ScorecardPage() {
                         <Icon name={r.passed ? "check" : "x"} size={16} /> {r.passed ? "cleared" : "not cleared"}
                       </p>
                     )}
+                    {k === "resume" && r && r.relative != null && (
+                      <p className="mt-1 text-sm text-muted">
+                        Rubric {r.absolute} · better than {Math.round(r.relative)}% of similar projects
+                        {r.collegeRelative != null && ` · ${Math.round(r.collegeRelative)}% in your college`}
+                      </p>
+                    )}
+                    {k === "resume" && r?.compareNote && <p className="mt-1 text-xs text-muted">{r.compareNote}</p>}
                     {!r && <p className="mt-1 text-sm text-muted">Not taken</p>}
                   </Card>
                 );

@@ -10,98 +10,57 @@ import { TopicTabs } from "@/components/interview/TopicTabs";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { useCountdown, useScriptedReply } from "@/lib/interview/hooks";
+import { useCountdown } from "@/lib/interview/hooks";
+import { useTalk } from "@/lib/interview/useTalk";
 import { currentPath, nextRound, roundNumber, roundPath, ROUND_LABEL, ROUND_MINUTES, toMillis } from "@/lib/interview/flow";
-import { fundamentalsResultsSoFar, newId, type LocalState } from "@/lib/interview/session";
-import { GOOD_ANSWER_MIN_WORDS, isGoodAnswer } from "@/lib/interview/display";
 import { ApiError } from "@/lib/api";
-
-type F = LocalState["fundamentals"];
 
 export default function FundamentalsPage() {
   const router = useRouter();
-  const { server, local, update, advance } = useSession();
+  const { server, setServer, advance } = useSession();
   const onRound = useRoundGuard("fundamentals");
-  const f = local.fundamentals;
-  const topics = server.fundamentals?.topics ?? [];
-  const topic = topics[Math.min(f.subjectIndex, topics.length - 1)];
-  const { streaming, say, busy } = useScriptedReply();
+  const f = server.fundamentals;
+  const { send, thinking, pendingLine, error } = useTalk(server.id, setServer);
   const opened = useRef(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const startedAt = toMillis(server.fundamentals?.startedAt);
-  const msLeft = useCountdown(startedAt, ROUND_MINUTES.fundamentals, f.finished);
+  const [moveError, setMoveError] = useState("");
+  const startedAt = toMillis(f?.startedAt);
+  const finished = f?.finished ?? false;
+  const msLeft = useCountdown(startedAt, ROUND_MINUTES.fundamentals, finished);
   const n = roundNumber(server.rounds, "fundamentals");
   const next = nextRound(server.rounds, "fundamentals");
 
-  /** Send the results to the server, which scores the round and moves the interview on. */
+  // Open the round: the server picks the first topic and writes a fresh question.
+  useEffect(() => {
+    if (onRound && f && f.chat.length === 0 && !opened.current) {
+      opened.current = true;
+      void send("start");
+    }
+  }, [onRound, f, send]);
+
+  useEffect(() => {
+    if (msLeft === 0 && startedAt && !finished) void send("end");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msLeft]);
+
+  /** The server scores the round from the judged answers and moves the interview on. */
   async function finishRound(end = false) {
     if (pending) return;
     setPending(true);
-    setError("");
+    setMoveError("");
     try {
-      const results = fundamentalsResultsSoFar(f, topics);
-      const s = await advance(end ? { endInterview: true, fundamentals: results } : { fundamentals: results });
+      const s = await advance(end ? { endInterview: true } : {});
       router.push(end ? roundPath(s.id, "scorecard") : currentPath(s.id, s.status, s.currentRound));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Something went wrong. Try again.");
+      setMoveError(e instanceof ApiError ? e.message : "Something went wrong. Try again.");
       setPending(false);
     }
   }
 
-  const setF = (fn: (f: F) => F) => update((s) => ({ ...s, fundamentals: fn(s.fundamentals) }));
-  const aiSays = (text: string, then?: (f: F) => F) =>
-    say(text, (t) => setF((cur) => ({ ...(then ? then(cur) : cur), chat: [...cur.chat, { id: newId(), speaker: "ai", text: t }] })));
+  if (!onRound || !f) return <div className="p-8 text-muted">Loading…</div>;
 
-  useEffect(() => {
-    if (onRound && topics.length && f.chat.length === 0 && !opened.current) {
-      opened.current = true;
-      say(`Let's start with ${topics[0].subject}. ${topics[0].levels[0].question}`, (t) =>
-        setF((cur) => ({ ...cur, chat: [...cur.chat, { id: newId(), speaker: "ai", text: t }] })),
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f.chat.length]);
-
-  useEffect(() => {
-    if (msLeft === 0 && !f.finished && startedAt) moveOn(f.level, false, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [msLeft]);
-
-  /** Record the current topic and move to the next subject (or end the round). */
-  function moveOn(depthReached: number, skipped: boolean, timeUp = false) {
-    const result = { subject: topic.subject, topic: topic.topic, depthReached, skipped };
-    const nextIdx = f.subjectIndex + 1;
-    if (timeUp || nextIdx >= topics.length) {
-      setF((cur) => ({ ...cur, results: [...cur.results, result], finished: true }));
-      aiSays(timeUp ? "That's time for this round. Thank you." : "That's all for this round. Thank you.");
-      return;
-    }
-    setF((cur) => ({ ...cur, results: [...cur.results, result], subjectIndex: nextIdx, level: 0, nudged: false }));
-    aiSays(`Let's move to ${topics[nextIdx].subject}. ${topics[nextIdx].levels[0].question}`);
-  }
-
-  function onAnswer(text: string) {
-    setF((cur) => ({ ...cur, chat: [...cur.chat, { id: newId(), speaker: "user", text }] }));
-    if (isGoodAnswer(text)) {
-      if (f.level < 3) {
-        const lvl = f.level + 1;
-        setF((cur) => ({ ...cur, level: lvl, nudged: false }));
-        aiSays(`${topic.levels[f.level].goodReply} ${topic.levels[lvl].question}`);
-      } else {
-        moveOn(4, false);
-      }
-    } else if (!f.nudged) {
-      setF((cur) => ({ ...cur, nudged: true }));
-      aiSays(topic.levels[f.level].nudge);
-    } else {
-      moveOn(f.level, false);
-    }
-  }
-
-  if (!onRound || !topic) return <div className="p-8 text-muted">Loading…</div>;
-
-  const done = topics.map((_, i) => i < f.subjectIndex || (f.finished && i === f.subjectIndex));
+  const topic = f.topics[Math.min(f.current, f.topics.length - 1)];
+  const messages = pendingLine ? [...f.chat, pendingLine] : f.chat;
 
   return (
     <>
@@ -113,40 +72,44 @@ export default function FundamentalsPage() {
         right={server.practiceMode ? <Badge tone="warning">Practice mode</Badge> : undefined}
       />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
-        <TopicTabs subjects={topics.map((t) => t.subject)} current={f.finished ? -1 : f.subjectIndex} done={done} />
-        {!f.finished && (
+        <TopicTabs
+          subjects={f.topics.map((t) => t.subject)}
+          current={finished ? -1 : f.current}
+          done={f.topics.map((t) => t.status === "done")}
+        />
+        {!finished && topic && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm">
               Current: <span className="font-semibold">{topic.subject} · {topic.topic}</span>
             </p>
-            <DepthMeter level={f.level + 1} />
+            <DepthMeter level={f.level} />
           </div>
         )}
         <InterviewerPanel
           className="h-[55vh] min-h-[360px]"
-          messages={f.chat}
-          streaming={streaming}
-          onSend={onAnswer}
+          messages={messages}
+          streaming={thinking ? "" : null}
+          onSend={(text) => void send("answer", text)}
           mode={server.mode}
-          disabled={busy || f.finished}
+          disabled={thinking || finished || f.chat.length === 0}
           actions={
-            !f.finished && (
-              <Button variant="secondary" disabled={busy} onClick={() => moveOn(f.level, true)}>
+            !finished && (
+              <Button variant="secondary" disabled={thinking || f.chat.length === 0} onClick={() => void send("skip")}>
                 <Icon name="skip" /> Skip topic
               </Button>
             )
           }
         />
-        <p className="text-xs text-muted">
-          Until the AI judge arrives (Phase 5), answers of {GOOD_ANSWER_MIN_WORDS}+ words count as good and go one level deeper.
-        </p>
-        {error && (
+        {!f.aiJudged && (
+          <p className="text-xs text-muted">The AI judge isn&apos;t configured on the server, so answers are scored by length for now.</p>
+        )}
+        {(error || moveError) && (
           <p role="alert" className="text-sm text-error">
-            {error}
+            {error || moveError}
           </p>
         )}
-        {f.finished && (
-          <Button className="self-end" disabled={busy || pending} onClick={() => finishRound()}>
+        {finished && (
+          <Button className="self-end" disabled={pending} onClick={() => finishRound()}>
             {next ? `Continue to Round ${n + 1}: ${ROUND_LABEL[next]}` : "See your scorecard"} <Icon name="arrowRight" />
           </Button>
         )}

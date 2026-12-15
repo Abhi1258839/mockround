@@ -1,5 +1,5 @@
 # Role -> subjects for Round 2, with weights (CLAUDE.md section 9). Weights per role add up to 100.
-# Phase 2 seed. Phase 5 reviews and extends this.
+# Phase 5: SDE intern subjects (DSA, OOP, DBMS, OS, CN) have 10 topics each in content/topics.
 roles:
   - id: sde-intern
     label: SDE intern

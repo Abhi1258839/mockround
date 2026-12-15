@@ -498,7 +498,11 @@ REST (JWT required unless marked public):
 | GET | /health | public |
 | GET | /home | readiness, weak spots, recent interviews, batch insight |
 | POST | /resumes | upload → parse job |
-| GET | /resumes/latest | parsed resume |
+| GET | /resumes/latest | parsed resume and parse status |
+| PUT | /resumes/{id} | save the student's corrections (Phase 5) |
+| POST | /resumes/{id}/parse | read the PDF again |
+| GET/PUT | /profile | name and college (college is used only for the Round 3 comparison) |
+| POST | /sessions/{id}/talk | Rounds 2 and 3: start, answer, skip topic, end (Phase 5; server-driven) |
 | POST | /sessions | create interview (role, difficulty, rounds, mode, language) |
 | GET | /sessions/{id} | current state |
 | POST | /sessions/{id}/submit | submit code for the current problem |
@@ -613,6 +617,7 @@ An isolated sandbox (no network, CPU/memory/time limits, one throwaway container
 - For each claim, follow the 7-step ladder: **What** → **Your part** → **Why this choice** → **Trade-offs** → **Scale** ("what breaks at 10x?") → **Failure** ("what went wrong?") → **Check** (a concept question on a listed skill to see if it was really used).
 - Go deeper on vague answers; move on after 2–3 minutes per claim.
 - Judge scores ownership, depth, clarity, honesty ("I don't know" beats bluffing) from the transcript. Round 3 score out of 100.
+- **Score = 50% absolute + 50% relative (decided 15 Dec 2026, see docs/DECISIONS.md).** Absolute = the judge's rubric score. Relative = the student's percentile among the most similar past judged claims for the same role, found with pgvector over anonymised records (`resume_claim_records`: role, student-entered college, project type, stack, claimed ownership, score, reason, embedding; no names, contact details or raw resume text; server-only). Also shown: the percentile within the student's college (needs ≥ 5 peers). The relative part stays hidden, and Round 3 = absolute only, until about 50 interviews exist for the role (`RESUME_COMPARE_MIN_INTERVIEWS`). College is entered on the resume check screen with a note that it's only used for comparison.
 
 ---
 
@@ -710,6 +715,8 @@ GEMINI_API_KEY=
 LLM_MODEL_FAST=gemini-3.5-flash-lite
 LLM_MODEL_STRONG=gemini-3.8-flash
 TWIST_BUDGET_SECONDS=60
+LLM_MODEL_EMBED=gemini-embedding-001
+RESUME_COMPARE_MIN_INTERVIEWS=50
 STT_PROVIDER=
 STT_API_KEY=
 TTS_PROVIDER=
@@ -745,7 +752,7 @@ When there is a real choice, give me 2–3 options with trade-offs and let me pi
 - [ ] **Phase 2 — Backend, database, login, deploy.** Supabase schema + RLS, FastAPI REST endpoints with seed data, Google login, frontend on real API, deployed (Vercel + Railway/Render). Live link.
 - [ ] **Phase 3 — Problem bank.** `bank/` tooling: 150 base problems in our own words, variant generation, Docker-sandbox verification, tricky inputs, loading verified variants into the DB (the base and fallback for live twists). Report counts, discard rate and cost.
 - [x] **Phase 4 — Round 1 live.** (Done 15 Dec 2026 with Gemini free tier, REST turns instead of WebSocket and Postgres state instead of Redis; see docs/phases/phase-4.md for what was deferred.) WebSocket session, Redis session state, streaming text interviewer, live problem twists with the dry-run check and verified fallback (section 8.1), approach question, code snapshots, hints, sharp AI judge (section 8.3), follow-ups, scoring, cutoff, round result.
-- [ ] **Phase 5 — Rounds 2 and 3.** Role/topic content files, depth-ladder interviewer + judge, resume upload + parsing + correction screen, 7-step resume ladder, topic_scores.
+- [ ] **Phase 5 — Rounds 2 and 3.** (Built 15 Dec 2026, awaiting review; see docs/phases/phase-5.md.) Role/topic content files, depth-ladder interviewer + judge, resume upload + parsing + correction screen, 7-step resume ladder, topic_scores.
 - [ ] **Phase 6 — Voice.** Streaming speech-to-text and text-to-speech over the WebSocket, interruption handling, mic check, latency measurement; text mode stays as fallback.
 - [ ] **Phase 7 — Scorecard, progress, community.** Scorecard worker, moments with timestamps, filler words, readiness, progress charts, practice mode, Experiences with moderation, batch insights.
 - [ ] **Phase 8 — Scale and quality.** Caching, limits, cost tracking, retries, Sentry, k6 load tests against section 13 targets, evals and cutoff calibration (section 12), consistency memory (section 12.1), code-execution sandbox as a second check for twists and grading (section 8.5). Before/after numbers in docs/phases/phase-8.md.
