@@ -109,23 +109,24 @@ export interface CodingView {
 
 // ---- Round 2: fundamentals ----
 
-export interface DepthLevel {
-  question: string;
-  /** Short acknowledgement after a good answer at this level. */
-  goodReply: string;
-  nudge: string;
-}
-
 export interface FundamentalsTopic {
   subject: string;
   topic: string;
-  levels: DepthLevel[];
+  status: "done" | "current" | "pending";
+  depthReached: number | null;
+  skipped: boolean;
 }
 
 export interface FundamentalsView {
   startedAt: string | null;
   topics: FundamentalsTopic[];
+  current: number;
+  /** 1-4, the depth being asked now. */
+  level: number;
+  finished: boolean;
+  chat: ChatMessage[];
   score: number | null;
+  aiJudged: boolean;
 }
 
 export interface FundamentalsResult {
@@ -145,12 +146,16 @@ export interface ResumeProject {
   name: string;
   summary: string;
   stack: string[];
+  /** e.g. "web app": used to compare with similar projects. */
+  type: string;
+  /** What the student says they built themselves. */
+  ownership: string;
 }
 
-export interface ResumeClaim {
-  projectId: string;
-  /** One question per ladder step, in order. */
-  questions: string[];
+export interface ResumeExperience {
+  org: string;
+  title: string;
+  period: string;
 }
 
 export interface ParsedResume {
@@ -158,15 +163,28 @@ export interface ParsedResume {
   uploadedDaysAgo: number;
   projects: ResumeProject[];
   skills: string[];
-  experience: { org: string; title: string; period: string }[];
+  experience: ResumeExperience[];
 }
 
 export interface ResumeRoundView {
   startedAt: string | null;
   resume: ParsedResume;
   isSample: boolean;
-  claims: ResumeClaim[];
+  claims: { id: string; name: string }[];
+  current: number;
+  /** 0-6 on the ladder. */
+  step: number;
+  finished: boolean;
+  chat: ChatMessage[];
   score: number | null;
+}
+
+export interface ResumeContent {
+  projects: ResumeProject[];
+  skills: string[];
+  experience: ResumeExperience[];
+  /** Read from the education section and matched to the college list. */
+  college?: string | null;
 }
 
 export interface ResumeInfo {
@@ -174,7 +192,26 @@ export interface ResumeInfo {
   fileName: string;
   uploadedDaysAgo: number;
   parsed: boolean;
+  parseStatus: "none" | "pending" | "done" | "failed";
+  parseError: string | null;
+  confirmed: boolean;
+  content: ResumeContent | null;
 }
+
+export interface Profile {
+  name: string | null;
+  college: string | null;
+  collegeTier?: string | null;
+  collegeListed?: boolean;
+}
+
+export interface CollegeOption {
+  name: string;
+  tier: "iit" | "nit" | "iiit" | "govt" | "private";
+  nirfRank: number | null;
+}
+
+export type TalkAction = "start" | "answer" | "skip" | "end";
 
 // ---- Sessions ----
 
@@ -204,6 +241,22 @@ export interface NextRequest {
   endInterview?: boolean;
 }
 
+export interface RoundScore {
+  score: number;
+  passed: boolean | null;
+  /** Round 3: rubric score, and the comparison with similar past projects once there's enough data. */
+  absolute?: number | null;
+  relative?: number | null;
+  collegeRelative?: number | null;
+  peers?: number | null;
+  compareNote?: string | null;
+  /** Percentile of the student's answers within each comparison group. */
+  groups?: { label: string; percentile: number; peers: number }[];
+  college?: string | null;
+  collegePoints?: number | null;
+  collegeMax?: number | null;
+}
+
 export interface ScorecardView {
   sessionId: string;
   status: "ready" | "pending";
@@ -212,7 +265,7 @@ export interface ScorecardView {
   difficulty: Difficulty;
   overall: number | null;
   verdict: string | null;
-  perRound: Partial<Record<RoundKind, { score: number; passed: boolean | null }>>;
+  perRound: Partial<Record<RoundKind, RoundScore>>;
   strengths: string[];
   fixes: { text: string; href: string }[];
   moments: { time: string; text: string }[];

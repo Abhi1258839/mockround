@@ -172,6 +172,64 @@ class GeminiLLM:
                 raise LLMError(f"invalid JSON from {model}: {e2}") from e2
 
 
+class Embedder(Protocol):
+    async def embed(self, texts: list[str]) -> list[list[float]]: ...
+
+
+@dataclass
+class GeminiEmbedder:
+    """Text embeddings for the Round 3 comparison (free tier). One batch call per list of texts."""
+
+    api_key: str
+    model: str
+    dimensions: int = 768
+    timeout: float = 30.0
+    base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    transport: httpx.AsyncBaseTransport | None = None
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        body = {
+            "requests": [
+                {
+                    "model": f"models/{self.model}",
+                    "content": {"parts": [{"text": t}]},
+                    "taskType": "SEMANTIC_SIMILARITY",
+                    "outputDimensionality": self.dimensions,
+                }
+                for t in texts
+            ]
+        }
+        url = f"{self.base_url}/models/{self.model}:batchEmbedContents"
+        last = ""
+        async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+            for attempt in range(3):
+                try:
+                    r = await client.post(url, json=body, headers={"x-goog-api-key": self.api_key})
+                except httpx.HTTPError as e:
+                    last = f"network: {e!r}"
+                    await asyncio.sleep(GeminiLLM._backoff(attempt, None))
+                    continue
+                if r.status_code == 200:
+                    return [list(map(float, e["values"])) for e in r.json()["embeddings"]]
+                last = f"{r.status_code}: {r.text[:300]}"
+                if r.status_code in (429, 500, 502, 503, 504) and "PerDay" not in r.text:
+                    await asyncio.sleep(GeminiLLM._backoff(attempt, r.text))
+                    continue
+                break
+        log.warning("embedding failed model=%s %s", self.model, last)
+        raise LLMError(last)
+
+
+def make_embedder(settings: Settings) -> Embedder | None:
+    if settings.llm_provider == "gemini" and settings.gemini_api_key:
+        return GeminiEmbedder(
+            api_key=settings.gemini_api_key, model=settings.llm_model_embed, dimensions=settings.embed_dimensions
+        )
+    return None
+
+
 def make_llm(settings: Settings) -> LLM | None:
     """The configured LLM, or None when no key is set (the app then runs without AI)."""
     if settings.llm_provider == "gemini" and settings.gemini_api_key:

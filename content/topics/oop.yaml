@@ -1,34 +1,305 @@
 # Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
-# key_points are server-only: the judge uses them, the browser never sees them.
-# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+# Phase 5: the interviewer rewords each question fresh per interview; the judge scores 0-10 against key_points.
+# key_points are server-only: the browser never sees them. Written in our own words; reviewed by the owner.
 subject: OOP
 topics:
+- topic: Classes and objects
+  levels:
+  - level: 1
+    question: What is the difference between a class and an object?
+    nudge: Think blueprint versus instance.
+    key_points:
+    - Class is a blueprint defining state and behaviour
+    - Object is an instance with its own state
+    - Many objects from one class
+  - level: 2
+    question: What is the difference between static and instance members?
+    nudge: Who owns a static field?
+    key_points:
+    - Static belongs to the class, shared by all instances
+    - Instance members belong to each object
+    - Static methods can't use instance state (no this)
+  - level: 3
+    question: When is making something static a bad idea?
+    nudge: Think about testing and shared state.
+    key_points:
+    - Hidden global state, hard to test and mock
+    - Thread-safety issues with shared mutable state
+    - Tight coupling; can't override or swap implementation
+  - level: 4
+    question: Two threads create the first instance of a lazily initialised singleton at the same time. What can go wrong and how do you fix it?
+    nudge: What if both see null?
+    key_points:
+    - 'Race: two instances may be created'
+    - 'Fix: synchronised creation, double-checked locking with volatile, or eager/holder idiom'
+    - In C++11, function-local static init is thread-safe
+- topic: Encapsulation
+  levels:
+  - level: 1
+    question: What is encapsulation?
+    nudge: Think about hiding internal state.
+    key_points:
+    - Bundle data with the methods that operate on it
+    - Hide internal state behind an interface (private fields)
+    - Access through controlled methods
+  - level: 2
+    question: Why is it better than making all fields public?
+    nudge: What happens when you want to add validation later?
+    key_points:
+    - Enforce invariants and validation
+    - Change internals without breaking callers
+    - Smaller surface for bugs
+  - level: 3
+    question: Are getters and setters for every field good encapsulation?
+    nudge: Does a setter for everything hide anything?
+    key_points:
+    - Blind getters/setters leak internals just like public fields
+    - Prefer behaviour methods (deposit, withdraw) over setBalance
+    - Expose only what callers need
+  - level: 4
+    question: A class returns its internal list from a getter. What bug can this cause and how do you prevent it?
+    nudge: Can the caller now modify the list?
+    key_points:
+    - Caller can mutate internal state and break invariants
+    - Return an unmodifiable view or a copy
+    - Defensive copies on input too
+- topic: Inheritance
+  levels:
+  - level: 1
+    question: What is inheritance?
+    nudge: Think about reuse between a parent and child class.
+    key_points:
+    - Child class acquires fields and methods of the parent
+    - Models an is-a relationship
+    - Allows overriding behaviour
+  - level: 2
+    question: What's the difference between method overloading and overriding?
+    nudge: Compile time or run time?
+    key_points:
+    - 'Overloading: same name, different parameters, resolved at compile time'
+    - 'Overriding: subclass redefines a parent method, resolved at run time'
+    - Overriding enables runtime polymorphism
+  - level: 3
+    question: Why do people say 'prefer composition over inheritance'?
+    nudge: What happens when the parent class changes?
+    key_points:
+    - Inheritance tightly couples child to parent internals (fragile base class)
+    - Composition lets you swap parts at runtime
+    - Avoids deep, rigid hierarchies
+  - level: 4
+    question: What is the diamond problem and how do C++ and Java handle it?
+    nudge: Two parents share a grandparent.
+    key_points:
+    - 'Class inherits the same base through two paths: ambiguity and duplicated base'
+    - 'C++: virtual inheritance'
+    - 'Java: no multiple class inheritance; default-method conflicts must be resolved explicitly'
 - topic: Polymorphism
   levels:
   - level: 1
     question: What is polymorphism?
-    nudge: Think about one interface with many implementations.
+    nudge: One interface, many forms.
     key_points:
-    - Same call, different behaviour by type
-    - Compile-time (overloading) and runtime (overriding)
+    - Same call behaves differently depending on the object
+    - Compile-time (overloading, templates) and runtime (overriding)
+    - Code written against a base type works with subtypes
   - level: 2
-    question: How does runtime dispatch work under the hood in C++ or Java?
-    nudge: Where does the program look up which method to call?
+    question: How does runtime polymorphism work under the hood in C++?
+    nudge: Think about the vtable.
     key_points:
-    - Virtual table per class
-    - Object holds a pointer to its vtable
-    - Call goes through the table at runtime
+    - Virtual functions use a vtable per class
+    - Each object holds a vptr to its class's vtable
+    - Call is an indirect lookup at run time
   - level: 3
-    question: When is composition better than inheritance?
-    nudge: Think about changing behaviour without changing the class tree.
+    question: What's the cost of virtual functions?
+    nudge: Can the compiler inline them?
     key_points:
-    - Has-a rather than is-a
-    - Swap behaviour at runtime
-    - Avoids fragile base class and deep hierarchies
+    - Indirect call, harder to inline
+    - Extra pointer per object
+    - Usually small; matters in hot loops
   - level: 4
-    question: A base class constructor calls a virtual method. What happens in C++ versus Java?
-    nudge: Think about which part of the object exists yet.
+    question: Why should a base class with virtual functions have a virtual destructor in C++?
+    nudge: Delete a derived object through a base pointer.
     key_points:
-    - 'C++ calls the base version: derived part not built yet'
-    - Java calls the derived override on a half-initialised object
-    - Avoid virtual calls in constructors
+    - Deleting via base pointer without virtual destructor is undefined behaviour
+    - 'Derived destructor won''t run: resource leaks'
+    - Make base destructor virtual (or protected non-virtual)
+- topic: Abstraction and interfaces
+  levels:
+  - level: 1
+    question: What is abstraction?
+    nudge: Think about showing what, hiding how.
+    key_points:
+    - Expose essential behaviour, hide implementation details
+    - Achieved with abstract classes and interfaces
+    - Callers depend on the contract
+  - level: 2
+    question: What is the difference between an abstract class and an interface?
+    nudge: Think about state and multiple inheritance.
+    key_points:
+    - Abstract class can hold state and constructors, partial implementation
+    - Interface is a contract; a class can implement many
+    - Use abstract class for shared code, interface for capability
+  - level: 3
+    question: How do interfaces help with testing?
+    nudge: What can you substitute in a test?
+    key_points:
+    - Code depends on interface, not concrete class
+    - Swap in fakes or mocks
+    - Enables dependency injection
+  - level: 4
+    question: You add a new method to an interface used by 50 classes. What happens, and how do you avoid breaking them?
+    nudge: Do all implementers need to change?
+    key_points:
+    - All implementers break (must implement it)
+    - Default method (Java 8+) or a new extended interface
+    - Interface segregation keeps interfaces small
+- topic: SOLID principles
+  levels:
+  - level: 1
+    question: What does the Single Responsibility Principle say?
+    nudge: One reason to...
+    key_points:
+    - A class should have one reason to change
+    - Separate concerns like persistence and business logic
+    - Smaller, focused classes
+  - level: 2
+    question: Explain the Open/Closed Principle with an example.
+    nudge: Add behaviour without editing existing code.
+    key_points:
+    - Open for extension, closed for modification
+    - Add new subclasses/strategies instead of editing if-else chains
+    - 'Example: new payment method as a new class'
+  - level: 3
+    question: What is the Liskov Substitution Principle, and what's a classic violation?
+    nudge: Square and rectangle.
+    key_points:
+    - Subtypes must be usable wherever the base type is, without surprises
+    - Square extending Rectangle breaks setWidth/setHeight expectations
+    - Violations show up as type checks or broken invariants
+  - level: 4
+    question: 'Dependency Inversion: your OrderService creates a MySQLRepository inside its constructor. What''s wrong and how do you fix it?'
+    nudge: Who should decide the concrete class?
+    key_points:
+    - High-level module depends on a low-level concrete class
+    - Depend on a Repository interface, inject the implementation
+    - Easier testing and swapping databases
+- topic: Design patterns
+  levels:
+  - level: 1
+    question: What is a design pattern? Name a few.
+    nudge: Think reusable solutions.
+    key_points:
+    - Reusable solution to a common design problem
+    - Creational, structural, behavioural groups
+    - 'Examples: Singleton, Factory, Observer, Strategy'
+  - level: 2
+    question: When would you use the Factory pattern?
+    nudge: Who decides which class to create?
+    key_points:
+    - Hide object creation logic from callers
+    - Choose a concrete type at run time from input/config
+    - Callers depend on an interface
+  - level: 3
+    question: 'Strategy versus Observer: what problem does each solve?'
+    nudge: One swaps behaviour, one notifies.
+    key_points:
+    - 'Strategy: swap an algorithm at run time behind an interface'
+    - 'Observer: notify many subscribers when state changes'
+    - 'Observer risks: memory leaks from unremoved listeners, ordering'
+  - level: 4
+    question: Why is Singleton often called an anti-pattern?
+    nudge: Think about global state and tests.
+    key_points:
+    - Global mutable state hides dependencies
+    - Hard to test and mock; tight coupling
+    - Concurrency issues; prefer dependency injection with a single instance
+- topic: Constructors and object lifecycle
+  levels:
+  - level: 1
+    question: What is a constructor?
+    nudge: When does it run?
+    key_points:
+    - Special method that initialises a new object
+    - Runs on creation
+    - Can be overloaded
+  - level: 2
+    question: What is the difference between a shallow copy and a deep copy?
+    nudge: What happens to pointers or references?
+    key_points:
+    - 'Shallow copy copies references: shared underlying objects'
+    - Deep copy duplicates the referenced objects too
+    - Shallow copies cause aliasing bugs
+  - level: 3
+    question: In C++, what is the rule of three or five?
+    nudge: Think about classes that own resources.
+    key_points:
+    - If you define one of destructor, copy constructor, copy assignment, define all
+    - Rule of five adds move constructor and move assignment
+    - Or use RAII members to need none (rule of zero)
+  - level: 4
+    question: Why is calling a virtual method inside a constructor dangerous?
+    nudge: Has the derived part been built yet?
+    key_points:
+    - During base construction the object is still the base type
+    - 'C++: base version is called; Java: derived override runs on uninitialised fields'
+    - Avoid; use a factory or init method
+- topic: Exceptions and error handling
+  levels:
+  - level: 1
+    question: What is an exception?
+    nudge: Think about how errors move up the call stack.
+    key_points:
+    - Signals an error condition out of normal flow
+    - Propagates up until caught
+    - try/catch/finally
+  - level: 2
+    question: 'Checked versus unchecked exceptions in Java: what''s the difference?'
+    nudge: Does the compiler force you to handle it?
+    key_points:
+    - 'Checked: must be declared or caught (IOException)'
+    - 'Unchecked: RuntimeException, not enforced'
+    - Checked for recoverable conditions, unchecked for programming errors
+  - level: 3
+    question: When should you use exceptions versus return codes?
+    nudge: Think about expected versus exceptional cases.
+    key_points:
+    - Exceptions for exceptional, non-local errors
+    - Return values/Optional for expected outcomes
+    - Exceptions are costly if used for normal control flow
+  - level: 4
+    question: An exception is thrown halfway through a method that opened a file and locked a mutex. How do you guarantee cleanup?
+    nudge: What runs no matter what?
+    key_points:
+    - finally blocks or try-with-resources (Java)
+    - RAII destructors in C++ (lock_guard, unique_ptr)
+    - 'Exception safety guarantees: basic, strong, no-throw'
+- topic: Generics and templates
+  levels:
+  - level: 1
+    question: What are generics or templates?
+    nudge: Write once for many types.
+    key_points:
+    - Write code parameterised by type
+    - Type safety without casts
+    - 'Example: List<T>, vector<T>'
+  - level: 2
+    question: How do Java generics differ from C++ templates?
+    nudge: Think about type erasure.
+    key_points:
+    - 'Java uses type erasure: one compiled class, types checked at compile time'
+    - C++ instantiates separate code per type
+    - Java can't use primitives or new T() directly
+  - level: 3
+    question: What are the costs of C++ templates?
+    nudge: Think about binary size and compile time.
+    key_points:
+    - Code bloat from many instantiations
+    - Longer compile times
+    - Hard-to-read error messages (improved by concepts)
+  - level: 4
+    question: In Java, why can't you assign a List<Integer> to a List<Number>, and how do wildcards solve it?
+    nudge: Think about what you could add to it.
+    key_points:
+    - 'Generics are invariant: adding a Double to List<Number> would break List<Integer>'
+    - List<? extends Number> for reading (producer)
+    - List<? super Integer> for writing (consumer); PECS

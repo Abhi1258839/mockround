@@ -15,7 +15,7 @@ from uuid import UUID
 import asyncpg
 
 from app.ai import interviewer
-from app.ai.llm import LLM, LLMError
+from app.ai.llm import LLM, Embedder, LLMError
 from app.config import Settings
 from app.content import Content
 from app.db.pool import Conn, Database
@@ -26,34 +26,20 @@ from app.schemas import (
     CodingProblemView,
     CodingView,
     CreateSessionRequest,
-    DepthLevelView,
     Example,
     FundamentalsTopicResult,
-    FundamentalsTopicView,
-    FundamentalsView,
     HintResponse,
     JudgeReview,
     NextRequest,
     ProblemView,
-    ResumeRoundView,
     RoundOneResult,
     SessionView,
     SubmitRequest,
 )
-from app.services import round1, scoring
-from app.services.round3 import claims_for, parsed_resume_from
+from app.services import round1, round2, round3, scoring
+from app.services.errors import SessionError
 
 ROUND_ORDER = ["coding", "fundamentals", "resume"]
-GOOD_REPLIES = ["Right.", "Good.", "Okay.", "Noted."]
-
-
-class SessionError(Exception):
-    """A request that breaks the interview rules. ``status`` is the HTTP status to return."""
-
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = status
-        self.message = message
 
 
 def ordered(rounds: list[str]) -> list[str]:
@@ -159,6 +145,11 @@ async def create_session(
                     "stage": "solve",
                     "result": None,
                 }
+            elif kind == "fundamentals":
+                details = await round2.new_state(conn, content, user_id, req.role)
+            elif kind == "resume":
+                doc, _, _, sample = await round3.resume_doc(conn, content.sample_resume, resume_id)
+                details = round3.new_state(doc, sample)
             await conn.execute(
                 "insert into public.rounds (session_id, kind, details, started_at) values ($1, $2, $3, $4)",
                 sid,
@@ -243,39 +234,6 @@ async def _coding_view(conn: Conn, rnd: asyncpg.Record) -> CodingView:
     )
 
 
-def fundamentals_topics(content: Content, role: str) -> list[FundamentalsTopicView]:
-    return [
-        FundamentalsTopicView(
-            subject=t.subject,
-            topic=t.topic,
-            levels=[
-                DepthLevelView(question=lv.question, nudge=lv.nudge, good_reply=GOOD_REPLIES[i % len(GOOD_REPLIES)])
-                for i, lv in enumerate(t.levels)
-            ],
-        )
-        for t in content.topics_for_role(role)
-    ]
-
-
-async def _resume_view(conn: Conn, content: Content, sess: asyncpg.Record, rnd: asyncpg.Record) -> ResumeRoundView:
-    row = None
-    if sess["resume_id"]:
-        row = await conn.fetchrow("select * from public.resumes where id = $1", sess["resume_id"])
-    if row is not None and row["parsed"]:
-        resume = parsed_resume_from(row["parsed"], row["file_name"] or "Resume", row["created_at"])
-        is_sample = False
-    else:
-        resume = parsed_resume_from(content.sample_resume, content.sample_resume["file_name"], None)
-        is_sample = True
-    return ResumeRoundView(
-        started_at=rnd["started_at"],
-        resume=resume,
-        is_sample=is_sample,
-        claims=claims_for(resume),
-        score=float(rnd["score"]) if rnd["score"] is not None else None,
-    )
-
-
 async def get_session_view(
     db: Database, settings: Settings, content: Content, user_id: UUID, session_id: UUID
 ) -> SessionView:
@@ -302,15 +260,19 @@ async def get_session_view(
         if "coding" in rounds:
             view.coding = await _coding_view(conn, rounds["coding"])
         if "fundamentals" in rounds:
-            r = rounds["fundamentals"]
-            view.fundamentals = FundamentalsView(
-                started_at=r["started_at"],
-                topics=fundamentals_topics(content, sess["role"]),
-                score=float(r["score"]) if r["score"] is not None else None,
-            )
+            view.fundamentals = await round2.view(conn, rounds["fundamentals"])
         if "resume" in rounds:
-            view.resume = await _resume_view(conn, content, sess, rounds["resume"])
+            view.resume = await round3.view(conn, content.sample_resume, sess, rounds["resume"])
     return view
+
+
+async def current_round(db: Database, user_id: UUID, session_id: UUID) -> str | None:
+    async with db.service() as conn:
+        sess = await _session_row(conn, session_id, user_id)
+    if sess["status"] != "active":
+        raise SessionError(409, "This interview has already finished.")
+    cur: str | None = sess["current_round"]
+    return cur
 
 
 # ---------------------------------------------------------------- coding actions
@@ -590,8 +552,10 @@ async def advance(
     session_id: UUID,
     req: NextRequest,
     llm: LLM | None = None,
+    embedder: Embedder | None = None,
 ) -> None:
     graded = await _grade_current_problem(db, llm, user_id, session_id)
+    await round3.finalize(db, llm, embedder, user_id, session_id)
     async with db.service() as conn:
         sess = await _session_row(conn, session_id, user_id, lock=True)
         if sess["status"] != "active":
@@ -602,7 +566,7 @@ async def advance(
         cutoff = settings.cutoff(sess["difficulty"])
 
         if req.end_interview:
-            await _close_round(conn, content, sess, rnd, req, cutoff, graded)
+            await _close_round(conn, settings, content, sess, rnd, req, cutoff, graded)
             await _finish(conn, content, sess)
             return
 
@@ -618,7 +582,7 @@ async def advance(
                 await conn.execute("update public.rounds set details = $1 where id = $2", d, rnd["id"])
                 return
             if d["stage"] != "result":
-                await _close_round(conn, content, sess, rnd, req, cutoff, graded)
+                await _close_round(conn, settings, content, sess, rnd, req, cutoff, graded)
                 return
             # Stage is "result": continue to the next round. Not clearing means practice mode.
             if not d["result"]["cleared"]:
@@ -626,7 +590,7 @@ async def advance(
                     "update public.interview_sessions set practice_mode = true where id = $1", session_id
                 )
         else:
-            await _close_round(conn, content, sess, rnd, req, cutoff)
+            await _close_round(conn, settings, content, sess, rnd, req, cutoff)
 
         nxt = next_round(list(sess["rounds_selected"]), cur)
         if nxt is None:
@@ -640,6 +604,7 @@ async def advance(
 
 async def _close_round(
     conn: Conn,
+    settings: Settings,
     content: Content,
     sess: asyncpg.Record,
     rnd: asyncpg.Record,
@@ -665,25 +630,20 @@ async def _close_round(
             rnd["id"],
         )
     elif kind == "fundamentals":
-        results = req.fundamentals or []
+        d = rnd["details"] or {}
+        results = round2.results_so_far(d) if d.get("plan") else (req.fundamentals or [])
         role = content.role(sess["role"])
         weights = role.subjects if role else {}
         score = scoring.fundamentals_score(results, weights)
         await conn.execute(
             "update public.rounds set details = $1, score = $2, ended_at = now() where id = $3",
-            {"topics": [r.model_dump() for r in results]},
+            {**d, "finished": True, "topics": [r.model_dump() for r in results]},
             score,
             rnd["id"],
         )
         await _update_topic_scores(conn, sess["user_id"], results)
     elif kind == "resume":
-        answered = req.resume_answered or 0
-        await conn.execute(
-            "update public.rounds set details = $1, score = $2, ended_at = now() where id = $3",
-            {"answered": answered},
-            scoring.resume_score(answered),
-            rnd["id"],
-        )
+        await round3.close(conn, settings, sess, rnd)
 
 
 async def _update_topic_scores(conn: Conn, user_id: UUID, results: list[FundamentalsTopicResult]) -> None:
@@ -716,6 +676,46 @@ async def _finish(conn: Conn, content: Content, sess: asyncpg.Record) -> None:
 # ---------------------------------------------------------------- scorecard
 
 
+def _practice_link(subject: str, topic: str) -> str:
+    from urllib.parse import urlencode
+
+    return "/practice?" + urlencode({"subject": subject, "topic": topic})
+
+
+def _resume_compare(d: dict[str, Any]) -> dict[str, Any]:
+    res = d.get("result") or {}
+    if not res:
+        return {}
+    out: dict[str, Any] = {
+        "absolute": res.get("absolute"),
+        "groups": res.get("groups", []),
+        "college": res.get("college"),
+    }
+    weight = float(res.get("college_weight") or 0)
+    if res.get("college_factor") is not None and weight > 0:
+        out["college_max"] = round(weight * 100, 1)
+        out["college_points"] = round(weight * float(res["college_factor"]), 1)
+    answers = round((1 - weight) * 100) if out.get("college_max") else 100
+    if res.get("relative") is not None:
+        out.update(relative=res["relative"], peers=res.get("peers"), college_relative=res.get("college_relative"))
+        out["compare_note"] = (
+            f"Your answers count {answers}%: half rubric, half compared with similar projects for this role."
+        )
+    else:
+        out["compare_note"] = (
+            f"Your answers count {answers}% (rubric only). Comparison with other students unlocks after "
+            f"{res.get('min_needed', 50)} interviews for this role ({res.get('others', 0)} so far)."
+        )
+    if out.get("college_max"):
+        basis = (
+            "ranked against past students' colleges"
+            if res.get("college_factor_basis") == "relative"
+            else ("from a fixed scale by tier and NIRF rank until there is enough data")
+        )
+        out["compare_note"] += f" College factor: {basis}."
+    return out
+
+
 async def build_scorecard(conn: Conn, content: Content, session_id: UUID) -> None:
     """Phase 2 scorecard: real per-round and overall scores, simple rule-based strengths and fixes.
     Phase 7 moves this to the worker and adds LLM-written feedback, moments and filler words."""
@@ -729,6 +729,8 @@ async def build_scorecard(conn: Conn, content: Content, session_id: UUID) -> Non
         per_round[kind] = {"score": round(float(r["score"]))}
         if kind == "coding":
             per_round[kind]["passed"] = bool(r["passed"])
+        if kind == "resume":
+            per_round[kind].update(_resume_compare(r["details"] or {}))
     overall = scoring.overall_score({k: v["score"] for k, v in per_round.items()})
     role = content.role(sess["role"])
     verdict = scoring.verdict(overall, role.label if role else sess["role"], sess["difficulty"])
@@ -752,18 +754,27 @@ async def build_scorecard(conn: Conn, content: Content, session_id: UUID) -> Non
         if missing:
             fixes.append({"text": "Finish both problems inside 45 minutes", "href": "/practice"})
     if "fundamentals" in rounds and rounds["fundamentals"]["score"] is not None:
-        topics = sorted(rounds["fundamentals"]["details"].get("topics", []), key=lambda t: t["depth_reached"])
+        topics = [
+            FundamentalsTopicResult.model_validate(t) for t in rounds["fundamentals"]["details"].get("topics", [])
+        ]
+        topics.sort(key=scoring.topic_score)
         for t in reversed(topics):
-            if t["depth_reached"] >= 3 and not t["skipped"]:
-                strengths.append(f"{t['subject']}: reached depth {t['depth_reached']} of 4 on {t['topic']}")
+            if scoring.topic_score(t) >= 60 and t.depth_reached >= 3:
+                strengths.append(f"{t.subject}: reached depth {t.depth_reached} of 4 on {t.topic}")
         for t in topics:
-            if t["depth_reached"] <= 2 or t["skipped"]:
-                fixes.append({"text": f"{t['subject']}: {t['topic']}", "href": "/practice"})
+            if scoring.topic_score(t) < 50 or t.skipped:
+                fixes.append({"text": f"{t.subject}: {t.topic}", "href": _practice_link(t.subject, t.topic)})
     if "resume" in rounds and rounds["resume"]["score"] is not None:
-        if float(rounds["resume"]["score"]) >= 70:
-            strengths.append("Solid, specific answers about your own projects")
-        else:
-            fixes.append({"text": "Go deeper on your projects: trade-offs, scale and failures", "href": "/practice"})
+        judged = sorted((rounds["resume"]["details"] or {}).get("judged", {}).values(), key=lambda j: -j["score"])
+        if judged and judged[0].get("strength") and judged[0]["score"] >= 60:
+            strengths.append(judged[0]["strength"])
+        weakest = judged[-1] if judged else None
+        if weakest and weakest.get("fix") and weakest["score"] < 70:
+            fixes.append({"text": weakest["fix"], "href": "/practice?mode=resume"})
+        elif not judged or float(rounds["resume"]["score"]) < 70:
+            fixes.append(
+                {"text": "Go deeper on your projects: trade-offs, scale and failures", "href": "/practice?mode=resume"}
+            )
 
     await conn.execute(
         "insert into public.scorecards (session_id, overall, per_round, strengths, fixes, moments, filler_words, verdict) "

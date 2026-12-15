@@ -12,6 +12,8 @@ from app.config import Settings
 class Storage(Protocol):
     async def upload(self, bucket: str, path: str, data: bytes, content_type: str) -> None: ...
 
+    async def download(self, bucket: str, path: str) -> bytes: ...
+
 
 class SupabaseStorage:
     def __init__(self, settings: Settings) -> None:
@@ -33,3 +35,14 @@ class SupabaseStorage:
                 },
             )
             r.raise_for_status()
+
+    async def download(self, bucket: str, path: str) -> bytes:
+        if not self.key:
+            raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY is not set")
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(
+                f"{self.base}/object/{bucket}/{path}",
+                headers={"Authorization": f"Bearer {self.key}", "apikey": self.key},
+            )
+            r.raise_for_status()
+            return r.content

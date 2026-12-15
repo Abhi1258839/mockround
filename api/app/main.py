@@ -8,12 +8,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.ai.llm import make_llm
+from app.ai.llm import make_embedder, make_llm
 from app.config import get_settings
 from app.content import get_content
 from app.db.pool import Database
-from app.routers import dashboard, experiences, resume, sessions
-from app.services.session_manager import SessionError
+from app.routers import dashboard, experiences, profile, resume, sessions
+from app.services.errors import SessionError
 from app.services.storage import SupabaseStorage
 
 logging.basicConfig(level=logging.INFO, format='{"level":"%(levelname)s","logger":"%(name)s","msg":"%(message)s"}')
@@ -30,6 +30,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if not hasattr(app.state, "llm"):
         app.state.llm = make_llm(settings)
         log.info("llm provider=%s enabled=%s", settings.llm_provider, app.state.llm is not None)
+    if not hasattr(app.state, "embedder"):
+        app.state.embedder = make_embedder(settings)
     if not hasattr(app.state, "storage"):
         app.state.storage = SupabaseStorage(settings)
     yield
@@ -57,7 +59,7 @@ def create_app() -> FastAPI:
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    for r in (sessions.router, dashboard.router, resume.router, experiences.router):
+    for r in (sessions.router, dashboard.router, resume.router, experiences.router, profile.router):
         app.include_router(r)
     return app
 

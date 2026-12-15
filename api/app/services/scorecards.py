@@ -5,7 +5,7 @@ from uuid import UUID
 from app.content import Content
 from app.db.pool import Database
 from app.schemas import LinkItem, Moment, RoundScore, ScorecardView
-from app.services.session_manager import SessionError
+from app.services.errors import SessionError
 
 
 async def get_scorecard(db: Database, content: Content, user_id: UUID, session_id: UUID) -> ScorecardView:

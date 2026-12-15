@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, status
 
 from app.auth import User
-from app.deps import Config, ContentDep, Db, LlmDep
+from app.deps import Config, ContentDep, Db, EmbedDep, LlmDep
 from app.schemas import (
     ChatRequest,
     ChatResponse,
@@ -17,8 +17,10 @@ from app.schemas import (
     ScorecardView,
     SessionView,
     SubmitRequest,
+    TalkRequest,
 )
-from app.services import round1, scorecards, session_manager
+from app.services import round1, round2, round3, scorecards, session_manager
+from app.services.errors import SessionError
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -55,9 +57,38 @@ async def chat(session_id: UUID, req: ChatRequest, user: User, db: Db, settings:
 
 @router.post("/{session_id}/next")
 async def next_step(
-    session_id: UUID, req: NextRequest, user: User, db: Db, settings: Config, content: ContentDep, llm: LlmDep
+    session_id: UUID,
+    req: NextRequest,
+    user: User,
+    db: Db,
+    settings: Config,
+    content: ContentDep,
+    llm: LlmDep,
+    embedder: EmbedDep,
 ) -> SessionView:
-    await session_manager.advance(db, settings, content, user.id, session_id, req, llm)
+    await session_manager.advance(db, settings, content, user.id, session_id, req, llm, embedder)
+    return await session_manager.get_session_view(db, settings, content, user.id, session_id)
+
+
+@router.post("/{session_id}/talk")
+async def talk(
+    session_id: UUID,
+    req: TalkRequest,
+    user: User,
+    db: Db,
+    settings: Config,
+    content: ContentDep,
+    llm: LlmDep,
+    embedder: EmbedDep,
+) -> SessionView:
+    """Rounds 2 and 3: open the round, answer, skip a topic, or end on time-up. Returns the new state."""
+    current = await session_manager.current_round(db, user.id, session_id)
+    if current == "fundamentals":
+        await round2.talk(db, llm, settings, content, user.id, session_id, req)
+    elif current == "resume":
+        await round3.talk(db, llm, embedder, settings, user.id, session_id, req)
+    else:
+        raise SessionError(409, "Rounds 2 and 3 only.")
     return await session_manager.get_session_view(db, settings, content, user.id, session_id)
 
 

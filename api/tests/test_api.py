@@ -104,33 +104,69 @@ async def test_full_interview_flow(client: httpx.AsyncClient, new_user: Any) -> 
     assert s["currentRound"] == "fundamentals" and s["practiceMode"] is True
     topics = s["fundamentals"]["topics"]
     assert [t["subject"] for t in topics] == ["DSA", "OOP", "DBMS", "OS", "CN"]
-    assert "keyPoints" not in str(topics)
+    assert "keyPoints" not in str(s) and "key_points" not in str(s)
 
-    fundamentals = [
-        {"subject": "DSA", "topic": "Hashing", "depthReached": 4},
-        {"subject": "DBMS", "topic": "Indexing", "depthReached": 1},
-    ]
-    s = (await client.post(f"/sessions/{sid}/next", headers=h, json={"fundamentals": fundamentals})).json()
-    assert s["currentRound"] == "resume" and s["fundamentals"]["score"] == 70  # DSA 30, DBMS 20: (100*30 + 25*20) / 50
-    assert s["resume"]["isSample"] is True and len(s["resume"]["claims"]) == 2
-    assert len(s["resume"]["claims"][0]["questions"]) == 7
+    # Round 2 is driven by the server. Without an AI key, answers of 12+ words count as good (7/10).
+    async def talk(action: str, text: str = "") -> dict[str, Any]:
+        r = await client.post(f"/sessions/{sid}/talk", headers=h, json={"action": action, "text": text})
+        assert r.status_code == 200, r.text
+        out: dict[str, Any] = r.json()
+        return out
 
-    s = (await client.post(f"/sessions/{sid}/next", headers=h, json={"resumeAnswered": 10})).json()
+    long = "this is a fairly long answer with many words in it to count as good"
+    s = await talk("start")
+    assert len(s["fundamentals"]["chat"]) == 1 and s["fundamentals"]["level"] == 1
+    assert len((await talk("start"))["fundamentals"]["chat"]) == 1  # idempotent
+    for level in (2, 3, 4):
+        s = await talk("answer", long)
+        assert s["fundamentals"]["level"] == level
+    s = await talk("answer", long)  # level 4 answered well: next subject
+    f = s["fundamentals"]
+    assert f["current"] == 1 and f["topics"][0]["status"] == "done" and f["topics"][0]["depthReached"] == 4
+    s = await talk("answer", "no idea")  # weak: one nudge
+    assert s["fundamentals"]["current"] == 1 and s["fundamentals"]["chat"][-1]["speaker"] == "ai"
+    s = await talk("answer", "still no idea")  # weak again: move on
+    assert s["fundamentals"]["current"] == 2
+    s = await talk("skip")
+    assert s["fundamentals"]["current"] == 3 and s["fundamentals"]["topics"][2]["skipped"]
+
+    s = (await client.post(f"/sessions/{sid}/next", headers=h, json={})).json()
+    # DSA 70 (all four levels at 7/10), OOP 4.3 (3/10 at level 1), DBMS skipped 0. Weights 30, 20, 20.
+    assert s["currentRound"] == "resume" and s["fundamentals"]["score"] == round((70 * 30 + 4.3 * 20) / 70)
+    assert s["resume"]["isSample"] is True and len(s["resume"]["claims"]) == 3
+
+    # Round 3: the 7-step ladder on the first claim, then the timer ends the round.
+    fourteen = "I built the backend API myself and chose it for speed and low cost"
+    s = await talk("start")
+    for step in range(1, 7):
+        s = await talk("answer", fourteen)
+        assert s["resume"]["step"] == step
+    s = await talk("answer", fourteen)
+    assert s["resume"]["current"] == 1 and s["resume"]["step"] == 0
+    assert (await client.post(f"/sessions/{sid}/talk", headers=h, json={"action": "skip"})).status_code == 400
+    s = await talk("end")
+    assert s["resume"]["finished"]
+
+    s = (await client.post(f"/sessions/{sid}/next", headers=h, json={})).json()
     assert s["status"] == "completed" and s["currentRound"] is None
     assert (await client.post(f"/sessions/{sid}/next", headers=h, json={})).status_code == 409
 
     card = (await client.get(f"/sessions/{sid}/scorecard", headers=h)).json()
     assert card["status"] == "ready"
-    assert card["perRound"]["coding"] == {"score": 32, "passed": False}
-    assert card["perRound"]["resume"]["score"] == 85
-    assert card["overall"] == 54  # 32*0.5 + 70*0.3 + 85*0.2
-    assert any("DBMS" in f["text"] for f in card["fixes"])
+    assert card["perRound"]["coding"]["score"] == 32 and card["perRound"]["coding"]["passed"] is False
+    resume = card["perRound"]["resume"]
+    # Rubric 88 (4 x (8 + 14/2 + 7)); no college entered = private, fixed factor 50 -> 7.5 of 15.
+    assert resume["absolute"] == 88 and resume["relative"] is None and resume["collegePoints"] == 7.5
+    assert resume["score"] == round(7.5 + 0.85 * 88)
+    fund = card["perRound"]["fundamentals"]["score"]
+    assert card["overall"] == round(32 * 0.5 + fund * 0.3 + resume["score"] * 0.2)
+    assert any("DBMS" in f["text"] and f["href"].startswith("/practice?") for f in card["fixes"])
 
     home = (await client.get("/home", headers=h)).json()
     assert home["user"] == {"name": "Priya", "initial": "P"}
     assert home["readiness"]["overall"] == card["overall"]
     assert home["recent"][0]["passed"] is False
-    assert home["weakSpots"][0]["label"] == "DBMS: Indexing"
+    assert home["weakSpots"][0]["label"].startswith("DBMS: ")
     assert home["batch"]["interviewsThisWeek"] >= 1
 
     progress = (await client.get("/progress", headers=h)).json()
@@ -139,7 +175,7 @@ async def test_full_interview_flow(client: httpx.AsyncClient, new_user: Any) -> 
     patterns = (await client.get("/practice/patterns", headers=h)).json()
     assert sum(p["done"] for p in patterns) == 2 and sum(p["total"] for p in patterns) == 5
     subjects = {t["label"]: t["percent"] for t in (await client.get("/practice/topics", headers=h)).json()}
-    assert subjects["DSA"] == 100 and subjects["DBMS"] == 25
+    assert subjects["DSA"] == 70 and subjects["DBMS"] == 0
 
 
 async def test_other_users_cannot_see_a_session(client: httpx.AsyncClient, new_user: Any) -> None:

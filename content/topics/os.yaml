@@ -1,35 +1,306 @@
 # Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
-# key_points are server-only: the judge uses them, the browser never sees them.
-# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+# Phase 5: the interviewer rewords each question fresh per interview; the judge scores 0-10 against key_points.
+# key_points are server-only: the browser never sees them. Written in our own words; reviewed by the owner.
 subject: OS
 topics:
 - topic: Processes and threads
   levels:
   - level: 1
-    question: What's the difference between a process and a thread?
+    question: What is the difference between a process and a thread?
     nudge: Think about what they share.
     key_points:
-    - Process has its own address space
-    - Threads share memory and open files within a process
-    - Each thread has its own stack and registers
+    - 'Process: own address space and resources'
+    - Threads share the process's memory and files
+    - Threads are lighter to create and switch
   - level: 2
     question: Why is a context switch between threads cheaper than between processes?
-    nudge: Think about the address space and the TLB.
+    nudge: What has to be swapped?
     key_points:
-    - No address-space switch for threads of one process
-    - No TLB flush / page table change
-    - Less state to save
+    - Thread switch keeps the same address space
+    - Process switch changes page tables and flushes TLB
+    - Less state to save and restore
   - level: 3
-    question: When would you use multiple processes instead of threads?
-    nudge: Think about isolation and crashes.
+    question: When would you choose multiple processes over threads?
+    nudge: Think about isolation.
     key_points:
-    - 'Isolation: one crash doesn''t kill the rest'
+    - 'Isolation: one crash doesn''t kill the others'
     - Security boundaries
-    - Avoid a global interpreter lock
+    - 'Avoid shared-memory bugs (or GIL in Python); cost: IPC overhead'
   - level: 4
-    question: Two threads increment a shared counter a million times each. The result is less than two million. Why, and how do you fix it?
-    nudge: Think about read-modify-write.
+    question: What happens when a multi-threaded process calls fork()?
+    nudge: Which threads exist in the child?
     key_points:
-    - count++ is read, add, write
-    - Interleaving loses updates (race condition)
-    - Mutex or atomic increment
+    - Child gets only the calling thread
+    - Locks held by other threads stay locked forever in the child
+    - 'Safe pattern: call exec soon after fork, or pthread_atfork'
+- topic: CPU scheduling
+  levels:
+  - level: 1
+    question: What does a CPU scheduler do?
+    nudge: Who runs next?
+    key_points:
+    - Decides which ready process/thread runs on the CPU
+    - 'Goals: throughput, response time, fairness'
+    - Triggered on blocking, interrupts, time slice end
+  - level: 2
+    question: Compare FCFS, SJF and Round Robin.
+    nudge: Think about waiting time and fairness.
+    key_points:
+    - 'FCFS: simple, convoy effect'
+    - 'SJF: minimal average waiting time, needs burst prediction, can starve long jobs'
+    - 'Round Robin: time slices, good response time'
+  - level: 3
+    question: How do you choose the time quantum in Round Robin?
+    nudge: Too big or too small?
+    key_points:
+    - Too large behaves like FCFS
+    - 'Too small: context-switch overhead dominates'
+    - Pick so most interactive bursts finish within one quantum
+  - level: 4
+    question: A low-priority process holds a lock needed by a high-priority process, while a medium-priority process keeps running. What is this
+      and how is it fixed?
+    nudge: Mars Pathfinder.
+    key_points:
+    - Priority inversion
+    - 'Priority inheritance: lock holder temporarily gets high priority'
+    - Or priority ceiling protocol
+- topic: Synchronisation
+  levels:
+  - level: 1
+    question: What is a race condition?
+    nudge: Two threads touch the same data.
+    key_points:
+    - Result depends on the timing of threads
+    - Happens on shared data without synchronisation
+    - 'Example: two threads doing count++'
+  - level: 2
+    question: What's the difference between a mutex and a semaphore?
+    nudge: Ownership and counting.
+    key_points:
+    - 'Mutex: one owner at a time, must be released by the owner'
+    - 'Semaphore: counter, allows N concurrent holders, signalled by anyone'
+    - Binary semaphore resembles a mutex but without ownership
+  - level: 3
+    question: 'Spinlock or a blocking mutex: when would you use each?'
+    nudge: How long is the critical section?
+    key_points:
+    - 'Spinlock: very short critical sections, multi-core, no sleeping'
+    - 'Blocking mutex: longer waits, saves CPU'
+    - Spinning on a single core wastes the time slice
+  - level: 4
+    question: Why is count++ not atomic, and how can it be made safe without a lock?
+    nudge: How many machine steps is it?
+    key_points:
+    - 'It is read, add, write: three steps that can interleave'
+    - Atomic instructions (fetch-and-add, compare-and-swap)
+    - std::atomic / AtomicInteger
+- topic: Deadlocks
+  levels:
+  - level: 1
+    question: What is a deadlock?
+    nudge: Waiting forever.
+    key_points:
+    - Set of processes each waiting for a resource held by another
+    - None can proceed
+    - 'Example: two threads with two locks in opposite order'
+  - level: 2
+    question: What are the four conditions for deadlock?
+    nudge: Coffman conditions.
+    key_points:
+    - Mutual exclusion
+    - Hold and wait, no preemption
+    - Circular wait
+  - level: 3
+    question: Compare deadlock prevention, avoidance and detection.
+    nudge: Break a condition, check safety, or recover.
+    key_points:
+    - 'Prevention: break a condition (e.g. lock ordering)'
+    - 'Avoidance: Banker''s algorithm checks safe states, needs max claims'
+    - 'Detection: find cycles in the wait-for graph and recover'
+  - level: 4
+    question: Your service sometimes hangs under load with two locks involved. How would you find and fix it?
+    nudge: Thread dump.
+    key_points:
+    - 'Take thread dumps: see who holds and waits for which lock'
+    - Enforce a global lock order
+    - Use timeouts / tryLock and keep critical sections small
+- topic: Memory management and paging
+  levels:
+  - level: 1
+    question: What is paging?
+    nudge: Fixed-size blocks.
+    key_points:
+    - Memory split into fixed-size pages and frames
+    - Page table maps virtual pages to physical frames
+    - Removes external fragmentation
+  - level: 2
+    question: What is a TLB and why does it matter?
+    nudge: Page table lookups are slow.
+    key_points:
+    - Cache of recent virtual-to-physical translations
+    - Avoids extra memory accesses for page table walks
+    - TLB misses hurt performance
+  - level: 3
+    question: 'Paging versus segmentation: what are the trade-offs?'
+    nudge: Fixed or variable size?
+    key_points:
+    - 'Paging: fixed size, internal fragmentation, simple allocation'
+    - 'Segmentation: variable logical units, external fragmentation'
+    - Modern systems mostly use paging
+  - level: 4
+    question: Why can a program be slower with huge arrays accessed column by column instead of row by row?
+    nudge: Think about pages and cache lines.
+    key_points:
+    - 'Row-major layout: column access jumps across memory'
+    - Cache misses and TLB misses
+    - Iterate in memory order or block the loops
+- topic: Virtual memory
+  levels:
+  - level: 1
+    question: What is virtual memory?
+    nudge: Each process thinks it has all memory.
+    key_points:
+    - Each process gets its own address space
+    - Pages can live on disk and be loaded on demand
+    - Isolation between processes
+  - level: 2
+    question: What happens on a page fault?
+    nudge: The page isn't in RAM.
+    key_points:
+    - MMU traps to OS when page not present
+    - OS finds a frame (evicting if needed), loads page from disk
+    - Updates page table and restarts the instruction
+  - level: 3
+    question: Compare FIFO, LRU and Optimal page replacement.
+    nudge: Which page to evict?
+    key_points:
+    - 'Optimal: evict page used furthest in future (theoretical)'
+    - LRU approximates it, needs tracking (clock algorithm in practice)
+    - FIFO simple but suffers Belady's anomaly
+  - level: 4
+    question: A server becomes extremely slow with the disk light always on while CPU usage is low. What's happening?
+    nudge: Thrashing.
+    key_points:
+    - 'Thrashing: working set exceeds RAM, constant page faults'
+    - CPU waits on disk
+    - 'Fix: reduce load, add memory, working-set based admission'
+- topic: System calls and kernel
+  levels:
+  - level: 1
+    question: What is a system call?
+    nudge: User program asks the kernel.
+    key_points:
+    - Interface for user programs to request OS services
+    - 'Examples: read, write, fork, open'
+    - Switches from user mode to kernel mode
+  - level: 2
+    question: Why do we have user mode and kernel mode?
+    nudge: Protection.
+    key_points:
+    - Protect hardware and other processes
+    - Privileged instructions only in kernel mode
+    - Bugs in user code can't crash the OS
+  - level: 3
+    question: Why are system calls relatively expensive, and how do programs reduce them?
+    nudge: Mode switches and buffering.
+    key_points:
+    - Mode switch, saving state, cache/TLB effects
+    - Buffering (stdio), batching
+    - vDSO for calls like gettimeofday, mmap, io_uring
+  - level: 4
+    question: What's the difference between a monolithic kernel and a microkernel?
+    nudge: Where do drivers run?
+    key_points:
+    - 'Monolithic: drivers and services in kernel space, fast, one bug can crash all'
+    - 'Microkernel: minimal kernel, services in user space via IPC'
+    - Microkernel more robust but IPC overhead
+- topic: Inter-process communication
+  levels:
+  - level: 1
+    question: How can two processes communicate?
+    nudge: Name a few mechanisms.
+    key_points:
+    - Pipes, message queues, shared memory, sockets
+    - Signals for notifications
+    - Files
+  - level: 2
+    question: 'Shared memory or message passing: what are the trade-offs?'
+    nudge: Speed versus safety.
+    key_points:
+    - 'Shared memory: fastest, needs synchronisation'
+    - 'Message passing: simpler, safer, copy overhead'
+    - Message passing works across machines
+  - level: 3
+    question: How does a pipe work between a parent and child process?
+    nudge: File descriptors and fork.
+    key_points:
+    - pipe() creates read and write file descriptors
+    - fork() duplicates them; each side closes the end it doesn't use
+    - Kernel buffer; reader blocks when empty, writer when full
+  - level: 4
+    question: A producer writes to a pipe but the consumer died. What happens to the producer?
+    nudge: SIGPIPE.
+    key_points:
+    - Write to a pipe with no reader raises SIGPIPE
+    - Default action kills the process
+    - Ignore SIGPIPE and handle EPIPE errors
+- topic: File systems and I/O
+  levels:
+  - level: 1
+    question: What does a file system do?
+    nudge: Names to blocks.
+    key_points:
+    - Organises data on disk into files and directories
+    - Maps names to blocks via metadata (inodes)
+    - Handles permissions and free space
+  - level: 2
+    question: What is an inode?
+    nudge: Metadata, not the name.
+    key_points:
+    - Stores file metadata and pointers to data blocks
+    - Name lives in the directory entry
+    - 'Hard links: many names, one inode'
+  - level: 3
+    question: Why is journaling used in file systems?
+    nudge: Crash in the middle of a write.
+    key_points:
+    - Logs metadata (or data) changes before applying
+    - Fast recovery after a crash, consistent state
+    - 'Cost: extra writes'
+  - level: 4
+    question: You write to a file and the power fails right after write() returns. Is the data safe?
+    nudge: Page cache.
+    key_points:
+    - write() usually only reaches the page cache
+    - fsync forces data to disk
+    - Databases call fsync on commit
+- topic: Concurrency problems
+  levels:
+  - level: 1
+    question: What is the producer-consumer problem?
+    nudge: Bounded buffer.
+    key_points:
+    - Producers add to and consumers remove from a shared bounded buffer
+    - Must not overflow or underflow
+    - Needs synchronisation
+  - level: 2
+    question: How do you solve producer-consumer with semaphores?
+    nudge: Count empty and full slots.
+    key_points:
+    - Semaphore empty = N, full = 0, mutex = 1
+    - 'Producer: wait(empty), lock, add, unlock, signal(full)'
+    - Consumer mirrors it
+  - level: 3
+    question: What is starvation and how is it different from deadlock?
+    nudge: Is anyone making progress?
+    key_points:
+    - 'Starvation: a process waits indefinitely while others progress'
+    - 'Deadlock: nobody progresses'
+    - Fix starvation with aging or fair locks
+  - level: 4
+    question: In the dining philosophers problem, what simple rule prevents deadlock?
+    nudge: Break circular wait.
+    key_points:
+    - Number the forks and always pick the lower one first
+    - Or allow at most N-1 philosophers at the table
+    - Or pick both forks atomically

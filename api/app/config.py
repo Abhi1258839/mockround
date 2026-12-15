@@ -4,6 +4,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -45,6 +46,22 @@ class Settings(BaseSettings):
     twist_budget_seconds: float = 60.0  # after this the verified variant is served instead
     live_twists: bool = True
     max_chat_turns_per_problem: int = 30
+
+    # Phase 5: rounds 2 and 3.
+    llm_model_embed: str = "gemini-embedding-001"  # free-tier embeddings for the Round 3 comparison
+    embed_dimensions: int = 768
+    fundamentals_minutes: int = 15
+    fundamentals_topic_seconds: int = 180  # move on after ~3 min on one topic
+    resume_minutes: int = 10
+    resume_claim_seconds: int = 150  # move on after ~2.5 min on one claim
+    # The relative half of the Round 3 score stays hidden until this many other interviews of the
+    # same role have been judged; until then Round 3 = the absolute (rubric) score.
+    resume_compare_min_interviews: int = 50
+    resume_compare_neighbours: int = 20
+    resume_college_min_peers: int = 5
+    # Share of the Round 3 score that comes from the student's college (tier + NIRF rank), set by the
+    # owner on 15 Dec 2026. 0 turns it off. Shown on the scorecard as its own line.
+    resume_college_weight: float = Field(default=0.15, ge=0.0, le=0.3)
 
     @property
     def cors_origin_list(self) -> list[str]:

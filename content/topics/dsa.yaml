@@ -1,35 +1,305 @@
 # Depth ladder: definition -> why/how -> trade-offs -> tricky scenario (CLAUDE.md section 9).
-# key_points are server-only: the judge uses them, the browser never sees them.
-# Phase 2 seed: one topic per subject. Phase 5 grows this to 10-20 topics per subject.
+# Phase 5: the interviewer rewords each question fresh per interview; the judge scores 0-10 against key_points.
+# key_points are server-only: the browser never sees them. Written in our own words; reviewed by the owner.
 subject: DSA
 topics:
+- topic: Arrays vs linked lists
+  levels:
+  - level: 1
+    question: How is an array different from a linked list?
+    nudge: Think about how elements are stored in memory.
+    key_points:
+    - 'Array: contiguous memory, fixed or amortised-resizable size'
+    - 'Linked list: nodes with pointers, scattered in memory'
+    - Array gives O(1) index access; list needs O(n) traversal
+  - level: 2
+    question: Why is inserting in the middle cheaper for a linked list, and is it really?
+    nudge: What do you need before you can insert into a list?
+    key_points:
+    - List insert is O(1) once you hold the node
+    - Finding the position is still O(n)
+    - Array insert shifts O(n) elements
+  - level: 3
+    question: Why are arrays often faster in practice even when the big-O is the same?
+    nudge: Think about the CPU cache.
+    key_points:
+    - Contiguous memory is cache friendly and prefetchable
+    - Linked list nodes cause cache misses (pointer chasing)
+    - Extra memory per node for pointers
+  - level: 4
+    question: You need a queue that supports push, pop and random access by index in O(1). What would you build?
+    nudge: Can a circular buffer help?
+    key_points:
+    - Circular buffer / ring buffer over an array
+    - Head index plus modulo arithmetic for index access
+    - Resize by doubling and copying when full (amortised O(1))
 - topic: Hashing
   levels:
   - level: 1
-    question: What is a hash table?
-    nudge: Think about how a key turns into a position in an array.
+    question: What is a hash table and what does it give you?
+    nudge: What is the average cost of a lookup?
     key_points:
-    - Array of buckets
-    - Hash function maps key to index
-    - Average O(1) insert and lookup
+    - Maps keys to buckets via a hash function
+    - Average O(1) insert, lookup, delete
+    - Unordered storage
   - level: 2
     question: How are collisions handled?
-    nudge: What happens when two keys land in the same slot?
+    nudge: What happens when two keys land in the same bucket?
     key_points:
-    - Chaining with lists per bucket
-    - 'Open addressing: linear or quadratic probing'
-    - Resize when the load factor gets high
+    - 'Chaining: list (or tree) per bucket'
+    - 'Open addressing: probe linear/quadratic/double hashing'
+    - Load factor triggers resize and rehash
   - level: 3
-    question: When would you pick a balanced BST over a hash map?
-    nudge: Think about ordering and worst-case guarantees.
+    question: When can a hash table degrade to O(n) per operation?
+    nudge: Think about bad hash functions and adversarial keys.
     key_points:
-    - Need sorted order or range queries
-    - O(log n) worst case versus O(n) worst case for hashing
-    - No good hash function for the key
+    - Many keys collide into one bucket
+    - Poor hash function or adversarial inputs (hash flooding)
+    - 'Mitigations: randomised seeds, tree buckets, good hash'
   - level: 4
-    question: An attacker can choose your keys. What can go wrong, and how do you defend against it?
-    nudge: Think about every key landing in one bucket.
+    question: You must store 10^8 integer keys and only answer 'is x present?' with limited memory. What do you use and what do you give up?
+    nudge: Do you need exact answers?
     key_points:
-    - Crafted collisions make operations O(n)
-    - Denial of service
-    - Randomised or keyed hash (SipHash), tree buckets
+    - 'Bloom filter: bit array plus k hashes'
+    - No false negatives, tunable false-positive rate
+    - Cannot delete (unless counting Bloom filter) or list keys
+- topic: Stacks and queues
+  levels:
+  - level: 1
+    question: What is the difference between a stack and a queue?
+    nudge: Think about which element comes out first.
+    key_points:
+    - 'Stack is LIFO: push/pop at the top'
+    - 'Queue is FIFO: enqueue at back, dequeue at front'
+    - Both O(1) operations
+  - level: 2
+    question: Where are stacks used inside a computer and in algorithms?
+    nudge: Think about function calls.
+    key_points:
+    - Call stack for function calls and recursion
+    - Expression evaluation, bracket matching, undo
+    - DFS and monotonic-stack problems
+  - level: 3
+    question: How do you implement a queue using two stacks, and what is its cost?
+    nudge: One stack for input, one for output.
+    key_points:
+    - Push to inbox stack; pop from outbox, refill outbox when empty
+    - Each element moved at most twice
+    - Amortised O(1), worst case O(n) for one pop
+  - level: 4
+    question: Design a stack that returns the minimum element in O(1) at any time.
+    nudge: What extra information can you keep per element?
+    key_points:
+    - Store the current minimum alongside each pushed element (or an auxiliary min stack)
+    - Pop keeps min consistent automatically
+    - O(1) time per operation, O(n) extra space
+- topic: Binary search
+  levels:
+  - level: 1
+    question: What is binary search and when can you use it?
+    nudge: What property must the data have?
+    key_points:
+    - Repeatedly halve a sorted search range
+    - O(log n) time
+    - Needs sorted data or a monotonic condition
+  - level: 2
+    question: Why is binary search easy to get wrong?
+    nudge: Think about the loop condition and the mid calculation.
+    key_points:
+    - Off-by-one in bounds (lo <= hi vs lo < hi)
+    - Infinite loops when mid does not shrink the range
+    - Overflow in (lo+hi)/2; use lo + (hi-lo)/2
+  - level: 3
+    question: How do you binary search on the answer instead of on an array?
+    nudge: Think about a yes/no check that flips once.
+    key_points:
+    - 'Answer space is monotonic: feasible(x) false then true'
+    - Search for the first x where the check is true
+    - 'Example: minimum capacity, minimum time, k-th smallest'
+  - level: 4
+    question: A sorted array was rotated at an unknown pivot and may contain duplicates. What happens to binary search?
+    nudge: What if a[lo] == a[mid] == a[hi]?
+    key_points:
+    - One half is always sorted when values are distinct
+    - Duplicates can hide which half is sorted
+    - Shrink lo/hi by one in that case; worst case becomes O(n)
+- topic: Trees and BSTs
+  levels:
+  - level: 1
+    question: What is a binary search tree?
+    nudge: What order do keys follow?
+    key_points:
+    - 'Each node: left subtree keys smaller, right subtree larger'
+    - Supports search, insert, delete
+    - In-order traversal gives sorted order
+  - level: 2
+    question: Why do we need balanced trees like AVL or red-black trees?
+    nudge: What happens if you insert sorted data into a plain BST?
+    key_points:
+    - 'Plain BST can degrade into a linked list: O(n) operations'
+    - Balanced trees keep height O(log n)
+    - Rotations restore balance after insert/delete
+  - level: 3
+    question: When would you choose a hash map over a balanced BST, and the reverse?
+    nudge: Do you need ordering?
+    key_points:
+    - 'Hash map: average O(1), no order'
+    - 'BST: O(log n) guaranteed, ordered iteration, range queries, floor/ceiling'
+    - BST avoids hash worst cases; hash usually faster for point lookups
+  - level: 4
+    question: How would you find the k-th smallest element in a BST that is updated often?
+    nudge: What can each node store about its subtree?
+    key_points:
+    - Augment each node with its subtree size
+    - Walk down comparing k with left subtree size
+    - O(h) per query and sizes updated on insert/delete
+- topic: Heaps and priority queues
+  levels:
+  - level: 1
+    question: What is a heap?
+    nudge: Think about the relation between a parent and its children.
+    key_points:
+    - Complete binary tree, usually stored in an array
+    - 'Min-heap: parent <= children'
+    - Top element in O(1), push/pop O(log n)
+  - level: 2
+    question: How does building a heap from n elements take O(n) and not O(n log n)?
+    nudge: Most nodes are near the bottom.
+    key_points:
+    - Heapify bottom-up with sift-down
+    - Most nodes have small height
+    - Sum of heights is O(n)
+  - level: 3
+    question: When would you use a heap instead of sorting?
+    nudge: Do you need all elements in order?
+    key_points:
+    - Only need top-k or the next smallest repeatedly
+    - Streaming data where elements arrive over time
+    - Top-k in O(n log k) with a size-k heap
+  - level: 4
+    question: How do you keep the running median of a stream of numbers?
+    nudge: Can two heaps split the data?
+    key_points:
+    - Max-heap for the lower half, min-heap for the upper half
+    - Rebalance so sizes differ by at most one
+    - Median from the tops; O(log n) per insert
+- topic: Graph traversal
+  levels:
+  - level: 1
+    question: What is the difference between BFS and DFS?
+    nudge: Which data structure does each use?
+    key_points:
+    - BFS explores level by level with a queue
+    - DFS goes deep first with a stack or recursion
+    - Both O(V + E)
+  - level: 2
+    question: Why does BFS give shortest paths in an unweighted graph?
+    nudge: Think about the order nodes are discovered.
+    key_points:
+    - Nodes are visited in increasing distance order
+    - First time a node is reached is via a shortest path
+    - Does not hold for weighted edges
+  - level: 3
+    question: How would you detect a cycle in a directed graph versus an undirected graph?
+    nudge: Is a visited node enough in a directed graph?
+    key_points:
+    - 'Directed: DFS with colours (on recursion stack = cycle) or Kahn''s algorithm'
+    - 'Undirected: visited neighbour that is not the parent, or union-find'
+    - Visited alone gives false cycles in directed graphs
+  - level: 4
+    question: Edge weights are only 0 or 1. How do you find shortest paths faster than Dijkstra?
+    nudge: Can a deque replace the priority queue?
+    key_points:
+    - 0-1 BFS with a deque
+    - 'Weight 0 edge: push front; weight 1: push back'
+    - O(V + E) instead of O(E log V)
+- topic: Shortest paths
+  levels:
+  - level: 1
+    question: What does Dijkstra's algorithm do?
+    nudge: Think about a priority queue of distances.
+    key_points:
+    - Single-source shortest paths with non-negative weights
+    - Repeatedly settle the closest unsettled node
+    - O((V+E) log V) with a binary heap
+  - level: 2
+    question: Why does Dijkstra fail with negative edge weights?
+    nudge: Can a settled node's distance still improve?
+    key_points:
+    - Assumes a settled node's distance is final
+    - A later negative edge can lower it
+    - Use Bellman-Ford instead
+  - level: 3
+    question: Compare Bellman-Ford, Dijkstra and Floyd-Warshall.
+    nudge: Think about sources, weights and cost.
+    key_points:
+    - 'Bellman-Ford: single source, negative weights ok, O(VE), detects negative cycles'
+    - 'Dijkstra: single source, non-negative, fastest'
+    - 'Floyd-Warshall: all pairs, O(V^3), simple for small V'
+  - level: 4
+    question: You need the shortest path from A to B using at most k edges, with negative weights allowed. How?
+    nudge: Bellman-Ford relaxes in rounds.
+    key_points:
+    - Run k rounds of Bellman-Ford relaxation
+    - Copy the previous round's distances so one round adds at most one edge
+    - O(k * E)
+- topic: Dynamic programming
+  levels:
+  - level: 1
+    question: What is dynamic programming?
+    nudge: Think about repeated subproblems.
+    key_points:
+    - Break a problem into overlapping subproblems
+    - Store results to avoid recomputation
+    - Needs optimal substructure
+  - level: 2
+    question: What is the difference between memoisation and tabulation?
+    nudge: Top-down or bottom-up?
+    key_points:
+    - 'Memoisation: recursion plus cache, top-down, computes only needed states'
+    - 'Tabulation: iterative, bottom-up, fills a table in order'
+    - Tabulation avoids recursion depth limits and allows space optimisation
+  - level: 3
+    question: How do you reduce the space of a 2D DP?
+    nudge: Which previous rows does each row need?
+    key_points:
+    - Keep only the rows a state depends on (rolling array)
+    - Iterate in the right direction to avoid overwriting needed values (e.g. 0/1 knapsack backwards)
+    - Space O(n*m) down to O(m)
+  - level: 4
+    question: Your DP has 10^5 states each looking back over all previous states. It's O(n^2) and too slow. What would you try?
+    nudge: Is the transition a min/max over a range?
+    key_points:
+    - 'Find structure in the transition: monotonic queue, prefix min/max, binary search'
+    - Convex hull trick or divide and conquer for special cost forms
+    - Reformulate the state to remove the inner loop
+- topic: Complexity analysis
+  levels:
+  - level: 1
+    question: What does O(n log n) mean?
+    nudge: Think about how the cost grows with n.
+    key_points:
+    - Upper bound on growth rate as n grows
+    - Ignores constants and lower-order terms
+    - Typical for efficient comparison sorting
+  - level: 2
+    question: What is amortised complexity? Give an example.
+    nudge: Think about a dynamic array that doubles.
+    key_points:
+    - Average cost per operation over a sequence of operations
+    - 'Dynamic array push: occasional O(n) resize, O(1) amortised'
+    - Not the same as average case over random inputs
+  - level: 3
+    question: Why can an O(n log n) algorithm beat an O(n) one in practice?
+    nudge: Think about constants and memory access.
+    key_points:
+    - Big-O hides constant factors
+    - Cache behaviour and memory access patterns
+    - For small n, lower overhead wins
+  - level: 4
+    question: What's the time complexity of a recursive Fibonacci with memoisation versus without, and why?
+    nudge: Count distinct calls.
+    key_points:
+    - 'Without memo: exponential, about O(phi^n) calls'
+    - 'With memo: each n computed once, O(n) time'
+    - O(n) space for cache and recursion stack

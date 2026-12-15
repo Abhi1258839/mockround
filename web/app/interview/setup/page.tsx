@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -59,6 +59,27 @@ function Choice({
   );
 }
 
+function ResumeStatus({ info }: { info: ResumeInfo }) {
+  const text =
+    info.parseStatus === "pending"
+      ? "Reading your resume… this takes about 20 seconds."
+      : info.parseStatus === "failed"
+        ? info.parseError ?? "We couldn't read your resume."
+        : info.confirmed
+          ? `Checked: ${info.content?.projects.length ?? 0} projects, ${info.content?.skills.length ?? 0} skills.`
+          : "Read. Check the projects we found before you start.";
+  return (
+    <p className={`text-sm ${info.parseStatus === "failed" ? "text-warning" : "text-muted"}`}>
+      {text}{" "}
+      {info.parseStatus !== "pending" && (
+        <Link href="/resume" className="text-accent underline">
+          {info.confirmed ? "Edit" : "Check your resume"}
+        </Link>
+      )}
+    </p>
+  );
+}
+
 export default function SetupPage() {
   const router = useRouter();
   const [role, setRole] = useState<RoleId>("sde-intern");
@@ -75,6 +96,19 @@ export default function SetupPage() {
   const latest = useApi(api.latestResume);
 
   const resume = uploaded ?? latest.data;
+
+  // While the server reads the PDF, check again every few seconds.
+  useEffect(() => {
+    if (resume?.parseStatus !== "pending") return;
+    const t = setTimeout(async () => {
+      try {
+        setUploaded(await api.latestResume());
+      } catch {
+        // keep the last state; the next render tries again
+      }
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [resume]);
 
   const needsResume = rounds.includes("resume") && !resume;
   const canStart = rounds.length > 0 && !needsResume && !starting && !uploading;
@@ -183,7 +217,8 @@ export default function SetupPage() {
                 }}
               />
             </div>
-            <p className="text-xs text-muted">PDF, up to 5 MB. Reading your resume arrives in Phase 5; until then round 3 uses a sample resume.</p>
+            <p className="text-xs text-muted">PDF, up to 5 MB. We read your projects and skills from it; you can check and correct them.</p>
+            {resume && !uploading && <ResumeStatus info={resume} />}
             {needsResume && <p className="text-sm text-error">Upload a resume or untick the Resume round.</p>}
           </Step>
 
