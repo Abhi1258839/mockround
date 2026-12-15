@@ -177,6 +177,17 @@ class GeminiLLM:
                 raise LLMError(f"invalid JSON from {model}: {e2}") from e2
 
 
+def _ollama_error_text(r: httpx.Response) -> str:
+    """Ollama's error message (JSON ``{"error": "..."}``), or the start of the raw body."""
+    try:
+        err = r.json().get("error")
+        if isinstance(err, str) and err.strip():
+            return err.strip()[:300]
+    except ValueError:
+        pass
+    return r.text.strip()[:300]
+
+
 @dataclass
 class OllamaLLM:
     """Ollama's native chat API: Ollama Cloud (https://ollama.com, Bearer API key) or a self-hosted server."""
@@ -238,10 +249,13 @@ class OllamaLLM:
                     continue
                 last = f"{r.status_code}: {r.text[:500]}"
                 low = r.text.lower()
-                if r.status_code == 402 or (r.status_code == 429 and ("usage limit" in low or "credit" in low)):
+                if r.status_code == 402 or (r.status_code == 429 and ("usage limit" in low or "credits" in low)):
+                    # Show Ollama's own wording so the owner can see which limit fired.
+                    detail = _ollama_error_text(r) or "no message"
+                    log.warning("ollama allowance error status=%s body=%s", r.status_code, r.text[:500])
                     raise LLMQuotaError(
                         last,
-                        "The AI usage allowance for this server is used up. Try again later, or ask the owner to add credits.",
+                        f"The AI service stopped this request: {detail}",
                     )
                 if r.status_code in (429, 500, 502, 503, 504):
                     await asyncio.sleep(self._backoff(attempt))
