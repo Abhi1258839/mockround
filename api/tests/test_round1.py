@@ -251,9 +251,10 @@ async def test_ollama_usage_limit_fails_fast_and_repairs_json() -> None:
         calls += 1
         return httpx.Response(429, json={"error": "you have reached your weekly usage limit"})
 
-    with pytest.raises(LLMQuotaError):
+    with pytest.raises(LLMQuotaError) as info:
         await ollama(limit).json("s", "u", Ok, "fast")
     assert calls == 1
+    assert "weekly usage limit" in info.value.user_message
     answers = iter(['{"nope": 1}', '{"ok": false}'])
     assert (await ollama(lambda req: ollama_answer(next(answers))).json("s", "u", Ok, "fast")).ok is False
 
