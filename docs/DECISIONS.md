@@ -383,3 +383,38 @@ Newest entries at the bottom of each phase.
 - **Problem:** on the laptop's 4B model, `evals/twist_check.py` accepted 3 of 6 new problems and one had wrong answers. It asked for the last index, but both AI solutions returned the first, so they agreed.
 - **Decision:** `TWIST_RULE_CHANGES=false` by default: only the story changes, and the verified original solution must agree. With it on, the writer's own expected outputs must match too. The second solution is written under a neutral function name, because "first_index_desc" hinted at the old rule.
 - **Trade-offs:** less variety until a stronger model has been measured. The bank's own variants already contain verified rule changes. Changes CLAUDE.md 8.1.
+
+## Phase 6: voice (27 Dec 2026)
+
+### Browser speech, not a paid service
+- **Decision:** speech to text and text to speech use the Web Speech API in Chrome and Edge. Both sit behind small interfaces (`Listener`, `Speaker`).
+- **Who chose:** proposed in the project chat as the free way to test; the owner then said to do Phase 6. CLAUDE.md asked for options first, so they are recorded here and can be revisited.
+- **Options** (streaming speech to text, list prices from [AssemblyAI's comparison](https://assemblyai.com/blog/speech-to-text-api-pricing), Nov 2026; a competitor's page, so check before buying):
+
+| Option | Cost | For | Against |
+|---|---|---|---|
+| Browser (chosen) | Free | No key, no server work | Chrome and Edge; accuracy and limits out of our hands; audio may go to Google or Microsoft |
+| AssemblyAI or Deepgram | about $0.30 to $0.46 per hour, with $50 and $200 free credit | Works in every browser; services like Deepgram Flux are built to detect the end of a turn | Paid; needs a WebSocket on the server; text to speech costs extra |
+| Whisper on our own computer | Free per use | Audio stays with us | Competes with the local LLM for the 8 GB graphics card; not real streaming |
+
+- **Changes CLAUDE.md:** no `/ws/sessions/{id}` yet. The browser does the audio, so answers go over the same REST calls as typed ones. `user_audio_chunk` and `ai_audio_chunk` aren't needed until a paid service is chosen.
+- **Not used:** Chrome's newer on-device recognition. Its [launch notes](https://groups.google.com/a/chromium.org/g/blink-dev/c/VNOok2dbmHM) say partial results weren't supported, and both the live text and the end-of-answer rule need them. Worth another look for privacy.
+
+### An answer ends after a pause, and the student picks how long
+- **Decision:** 1.3, 2 (default) or 3.5 seconds of silence, plus 2 more if the last word leaves the sentence open. The bar shows the pause running out, and talking resets it.
+- **Alternatives:** push to talk (exact, but not like an interview); letting the AI decide (another call and more delay).
+- **Trade-offs:** the 1.8 s target is out of reach at the default. A cut-off answer is marked, so being patient matters more. The numbers are judgement calls to tune on real `voice_turn` logs.
+
+### Interrupting is decided from words, not loudness
+- **Decision:** the interviewer stops when at least three recognised words aren't in the line it is reading, or on "wait" or "stop", Esc or the button.
+- **Why:** on laptop speakers the mic hears the interviewer, so loudness alone would make it interrupt itself.
+- **Trade-offs:** it reacts a second or so after you start talking. If you begin by repeating the question's own words, those may be dropped.
+
+### Judges are told the answer was spoken
+- **Decision:** `SpokenLLM` adds `spoken_answer.v1` to every AI call of a voice interview. Common complexity phrases are fixed in the browser before that, because server rules look for `O(n)`.
+- **Alternatives:** a separate AI call to clean up the transcript (slower, and it could quietly improve the answer).
+- **Trade-offs:** answers typed in a voice interview get the same benefit of the doubt. Its effect on scores hasn't been measured (Phase 8 evals).
+
+### Timing is logged, not stored
+- **Decision:** the browser measures last word to first sound and posts it; the API writes one log line per turn.
+- **Trade-offs:** no history or chart until Phase 8, but no database change now.

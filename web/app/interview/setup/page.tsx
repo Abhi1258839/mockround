@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { MicLevel } from "@/components/interview/MicLevel";
+import { VoiceSetup } from "@/components/interview/VoiceSetup";
 import { api, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
+import { loadVoiceSettings, saveVoiceSettings } from "@/lib/voice/settings";
 import { createLocal, saveLocal } from "@/lib/interview/session";
 import { currentPath, ROUND_LABEL, ROUND_MINUTES, ROUND_ORDER } from "@/lib/interview/flow";
 import type { Difficulty, Language, Mode, ResumeInfo, RoleId, RoundKind } from "@/lib/types";
@@ -97,6 +98,12 @@ export default function SetupPage() {
 
   const resume = uploaded ?? latest.data;
 
+  // Start with the mode used last time. Read after mounting: the server can't know it.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (loadVoiceSettings().mode === "voice") setMode("voice");
+  }, []);
+
   // While the server reads the PDF, check again every few seconds.
   useEffect(() => {
     if (resume?.parseStatus !== "pending") return;
@@ -112,6 +119,11 @@ export default function SetupPage() {
 
   const needsResume = rounds.includes("resume") && !resume;
   const canStart = rounds.length > 0 && !needsResume && !starting && !uploading;
+
+  function chooseMode(m: Mode) {
+    setMode(m);
+    saveVoiceSettings({ mode: m });
+  }
 
   function toggleRound(r: RoundKind) {
     setRounds((prev) => (prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r]));
@@ -224,21 +236,14 @@ export default function SetupPage() {
 
           <Step n={5} title="Mode">
             <div className="flex flex-wrap gap-2">
-              <Choice type="radio" name="mode" checked={mode === "voice"} onChange={() => setMode("voice")}>
+              <Choice type="radio" name="mode" checked={mode === "voice"} onChange={() => chooseMode("voice")}>
                 Voice
-                {mode === "voice" && (
-                  <span className="ml-1 flex items-center gap-1 text-xs text-muted">
-                    (mic check: <MicLevel /> simulated)
-                  </span>
-                )}
               </Choice>
-              <Choice type="radio" name="mode" checked={mode === "text"} onChange={() => setMode("text")}>
+              <Choice type="radio" name="mode" checked={mode === "text"} onChange={() => chooseMode("text")}>
                 Text only
               </Choice>
             </div>
-            {mode === "voice" && (
-              <p className="text-xs text-muted">Voice arrives in Phase 6. For now you&apos;ll type, and the screens show where voice goes.</p>
-            )}
+            {mode === "voice" && <VoiceSetup />}
           </Step>
 
           <div className="flex flex-wrap items-center gap-3">

@@ -17,6 +17,7 @@ import asyncpg
 from app.ai import interviewer
 from app.ai.conversation import may_be_aside, reply_to_aside
 from app.ai.llm import LLM, Embedder, LLMError
+from app.ai.spoken import for_mode
 from app.config import Settings
 from app.content import Content
 from app.db.pool import Conn, Database
@@ -280,6 +281,11 @@ async def current_round(db: Database, user_id: UUID, session_id: UUID) -> str | 
 # ---------------------------------------------------------------- coding actions
 
 
+async def check_owner(db: Database, user_id: UUID, session_id: UUID) -> None:
+    async with db.service() as conn:
+        await _session_row(conn, session_id, user_id)
+
+
 async def _active_coding(conn: Conn, session_id: UUID, user_id: UUID) -> tuple[asyncpg.Record, asyncpg.Record]:
     sess = await _session_row(conn, session_id, user_id, lock=True)
     if sess["status"] != "active" or sess["current_round"] != "coding":
@@ -316,7 +322,7 @@ async def submit_code(
 ) -> JudgeReview:
     # 1. Check the rules and read what the judge needs (short transaction, no LLM call inside).
     async with db.service() as conn:
-        _, rnd = await _active_coding(conn, session_id, user_id)
+        sess, rnd = await _active_coding(conn, session_id, user_id)
         d = rnd["details"]
         if req.problem_index != d["current"] or d["stage"] != "solve":
             raise SessionError(409, "This problem has already been submitted.")
@@ -325,6 +331,8 @@ async def submit_code(
             raise SessionError(409, "Your problem is still being prepared.")
         problem = await round1.served_problem(conn, p)
         approach = await round1.load_turns(conn, rnd["id"], round1.topic(req.problem_index, "solve"))
+
+    llm = for_mode(llm, sess["mode"])
 
     # 2. The judge: a separate call on the strong model (can take 10-40 s on the free tier).
     try:
@@ -396,6 +404,7 @@ async def chat(
             rnd["id"],
             i,
         )
+    llm = for_mode(llm, sess["mode"])
     user_turns = sum(1 for t in turns if t.speaker == "user")
     ai_lines: list[str] = []
     action = "probe"

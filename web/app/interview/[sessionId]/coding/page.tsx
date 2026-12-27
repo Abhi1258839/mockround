@@ -40,10 +40,11 @@ export default function CodingPage() {
   const sp = coding.problems[i];
   const problem = sp.problem;
   const ps = local.coding.problems[i];
-  const { streaming, say, busy } = useScriptedReply();
+  const { streaming, say, busy } = useScriptedReply(server.mode === "voice");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [thinking, setThinking] = useState(false);
+  const [edits, setEdits] = useState(0); // typing code switches the mic off
   const asked = useRef<string | null>(null);
   const closing = useRef(false);
 
@@ -81,16 +82,19 @@ export default function CodingPage() {
     return () => clearInterval(t);
   }, [sp.preparing, server.id, setServer]);
 
-  const addChat = (key: "chat" | "followupChat", speaker: "ai" | "user", text: string) =>
-    update((s) => withProblem(s, i, (p) => ({ ...p, [key]: [...p[key], { id: newId(), speaker, text }] })));
+  const addChat = (key: "chat" | "followupChat", speaker: "ai" | "user", text: string, id = newId()) =>
+    update((s) => withProblem(s, i, (p) => ({ ...p, [key]: [...p[key], { id, speaker, text }] })));
 
-  /** Send a message to the live interviewer and show its reply. */
-  async function talk(key: "chat" | "followupChat", text: string) {
-    addChat(key, "user", text);
+  /** Send a message to the live interviewer and show its reply. False if it didn't get through. */
+  async function talk(key: "chat" | "followupChat", text: string): Promise<boolean> {
+    const mine = newId();
+    let answered = false;
+    addChat(key, "user", text, mine);
     setThinking(true);
     setError("");
     try {
       const r = await api.chat(server.id, { problemIndex: i, text, code: ps.code, language: ps.language });
+      answered = true;
       addChat(key, "ai", r.reply);
       if (key === "followupChat") {
         update((s) =>
@@ -105,9 +109,12 @@ export default function CodingPage() {
       }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "The interviewer didn't answer. Try again.");
+      // The panel puts an unanswered message back in the box, so take it out of the chat.
+      if (!answered) update((s) => withProblem(s, i, (p) => ({ ...p, [key]: p[key].filter((m) => m.id !== mine) })));
     } finally {
       setThinking(false);
     }
+    return answered;
   }
 
   // Fill the editor with starter code for the chosen language.
@@ -143,7 +150,7 @@ export default function CodingPage() {
 
   function sendSolveMessage(text: string) {
     update((s) => withProblem(s, i, (p) => ({ ...p, approachGiven: true })));
-    void talk("chat", text);
+    return talk("chat", text);
   }
 
   async function takeHint() {
@@ -184,10 +191,6 @@ export default function CodingPage() {
         withProblem(s, i, (p) => ({ ...p, followupIndex: idx, followupChat: [...p.followupChat, { id: newId(), speaker: "ai", text: t }] })),
       ),
     );
-  }
-
-  function answerFollowup(text: string) {
-    void talk("followupChat", text);
   }
 
   async function goNextProblem() {
@@ -314,7 +317,7 @@ export default function CodingPage() {
               className="h-[420px]"
               messages={ps.followupChat}
               streaming={thinking ? "" : streaming}
-              onSend={answerFollowup}
+              onSend={(text) => talk("followupChat", text)}
               mode={server.mode}
               disabled={busy || thinking || !lastIsAi || !moreQuestions}
               actions={
@@ -388,13 +391,21 @@ export default function CodingPage() {
             </Button>
           </div>
           <div className="min-h-0 flex-[3]">
-            <CodeEditor value={ps.code} language={ps.language} onChange={(v) => update((s) => withProblem(s, i, (p) => ({ ...p, code: v })))} />
+            <CodeEditor
+              value={ps.code}
+              language={ps.language}
+              onChange={(v) => {
+                setEdits((n) => n + 1);
+                update((s) => withProblem(s, i, (p) => ({ ...p, code: v })));
+              }}
+            />
           </div>
           <InterviewerPanel
             className="min-h-[240px] flex-[2]"
             messages={ps.chat}
             streaming={thinking ? "" : streaming}
             onSend={sendSolveMessage}
+            muteOn={edits}
             mode={server.mode}
             disabled={busy || thinking}
             actions={

@@ -20,6 +20,7 @@ from app.ai import resume_ai as ai
 from app.ai.conversation import reply_to_aside
 from app.ai.interviewer import Turn
 from app.ai.llm import LLM, Embedder, LLMError
+from app.ai.spoken import for_mode
 from app.config import Settings, get_settings
 from app.content import get_content
 from app.db.pool import Conn, Database
@@ -202,7 +203,7 @@ async def talk(
     if req.action == "skip":
         raise SessionError(400, "Skipping isn't available in the resume round.")
     async with db.service() as conn:
-        _, rnd = await active_round(conn, session_id, user_id, "resume")
+        sess, rnd = await active_round(conn, session_id, user_id, "resume")
         d = rnd["details"]
         if not d.get("claims"):
             raise SessionError(409, "No resume claims to discuss. Check your resume and start a new interview.")
@@ -218,6 +219,7 @@ async def talk(
             raise SessionError(400, "Type an answer first.")
         i, step = d["current"], d["step"]
         turns = await topic_turns(conn, rnd["id"], f"r{i}") if req.action == "answer" else []
+    interviewer = for_mode(llm, sess["mode"])
     time_left = settings.resume_minutes * 60 - seconds_since(rnd["started_at"])
 
     move_claim = req.action == "end"
@@ -234,7 +236,7 @@ async def talk(
         can_probe = not d["probed"] and not overtime
         history = [*turns, Turn(speaker="user", text=answer)]
         question = next((t.text for t in reversed(turns) if t.speaker == "ai"), claim["name"])
-        aside = await reply_to_aside(llm, question, history)
+        aside = await reply_to_aside(interviewer, question, history)
         if aside is not None:
             async with db.service() as conn:
                 sess, rnd = await active_round(conn, session_id, user_id, "resume")
@@ -244,11 +246,11 @@ async def talk(
         left = min(settings.resume_claim_seconds - elapsed, time_left)
         planned = target = next_step(step, covered, left, pace)
         focus, scripted = probe_reason(step, evidence.signals(answer))
-        if llm is None:
+        if interviewer is None:
             action, say = ("probe", scripted) if can_probe and scripted else ("next", "")
         else:
             try:
-                out = await ai.ladder_reply(llm, claim, step, planned, can_probe, history, focus)
+                out = await ai.ladder_reply(interviewer, claim, step, planned, can_probe, history, focus)
             except LLMError as e:
                 raise SessionError(503, e.user_message) from e
             action, say = out.action, out.say
@@ -342,7 +344,8 @@ async def judge_claim(db: Database, llm: LLM | None, embedder: Embedder | None, 
     if not any(t.speaker == "user" for t in turns):
         return
     claim = d["claims"][index]
-    j = ai.heuristic_claim(turns) if llm is None else await ai.judge_claim(llm, claim, turns)
+    judge = for_mode(llm, sess["mode"])
+    j = ai.heuristic_claim(turns) if judge is None else await ai.judge_claim(judge, claim, turns)
     record = {"project_type": claim.get("type"), "stack": claim.get("stack"), "ownership": claim.get("ownership")}
     embedding: list[float] | None = None
     if embedder is not None and not d.get("sample") and llm is not None and get_settings().resume_compare_store:

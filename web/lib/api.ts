@@ -2,6 +2,7 @@
 // Every call sends the user's Supabase access token; the API verifies it.
 
 import { supabaseBrowser } from "@/lib/supabase/client";
+import type { TurnTiming } from "@/lib/voice/conversation";
 import type {
   ChatReply,
   CollegeOption,
@@ -119,5 +120,6 @@ export const api = {
   next: (id: string, body: NextRequest = {}) => request<SessionView>("POST", `/sessions/${id}/next`, body),
   talk: (id: string, action: TalkAction, text = "") =>
     request<SessionView>("POST", `/sessions/${id}/talk`, { action, text }),
+  voiceTiming: (id: string, timing: TurnTiming) => request<{ ok: boolean }>("POST", `/sessions/${id}/voice-timing`, timing),
   scorecard: (id: string) => request<ScorecardView>("GET", `/sessions/${id}/scorecard`),
 };

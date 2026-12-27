@@ -19,6 +19,7 @@ from app.ai import fundamentals as ai
 from app.ai.conversation import reply_to_aside
 from app.ai.interviewer import Turn
 from app.ai.llm import LLM, LLMError
+from app.ai.spoken import for_mode
 from app.config import Settings
 from app.content import Content, Topic
 from app.db.pool import Conn, Database
@@ -296,6 +297,7 @@ async def talk(
         idx, level = d["current"], d["level"]
         exchange = await topic_turns(conn, rnd["id"], f"f{idx}", level + 1) if req.action == "answer" else []
         weak, recent, past = await load_history(conn, user_id, rnd["id"])
+    llm = for_mode(llm, sess["mode"])
     time_left = settings.fundamentals_minutes * 60 - seconds_since(rnd["started_at"])
 
     # 2. Judge the answer, decide the next move, and write what it needs (a nudge or a new topic's questions).

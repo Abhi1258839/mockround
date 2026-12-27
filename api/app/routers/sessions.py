@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, status
@@ -18,10 +19,12 @@ from app.schemas import (
     SessionView,
     SubmitRequest,
     TalkRequest,
+    VoiceTiming,
 )
 from app.services import round1, round2, round3, scorecards, session_manager
 from app.services.errors import SessionError
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 
@@ -98,6 +101,21 @@ async def talk(
     else:
         raise SessionError(409, "Rounds 2 and 3 only.")
     return await session_manager.get_session_view(db, settings, content, user.id, session_id)
+
+
+@router.post("/{session_id}/voice-timing")
+async def voice_timing(session_id: UUID, req: VoiceTiming, user: User, db: Db) -> dict[str, bool]:
+    """How long the student waited for a spoken reply. Logged only; the target is total < 1.8 s at p95."""
+    await session_manager.check_owner(db, user.id, session_id)
+    log.info(
+        "voice_turn session=%s pause_ms=%d reply_ms=%d voice_ms=%d total_ms=%d",
+        session_id,
+        req.pause_ms,
+        req.reply_ms,
+        req.voice_ms,
+        req.total_ms,
+    )
+    return {"ok": True}
 
 
 @router.get("/{session_id}/scorecard")
