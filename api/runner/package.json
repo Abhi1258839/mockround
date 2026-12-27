@@ -1,0 +1,14 @@
+{
+  "name": "mockround-code-runner",
+  "private": true,
+  "type": "module",
+  "description": "Runs submitted code inside WebAssembly: no files, no network, memory and time limits.",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "@runno/sandbox": "0.10.3",
+    "@yowasp/clang": "22.0.0-git20695-13",
+    "quickjs-wasi": "3.11.0"
+  },
+  "overrides": { "tar": "8.2.2" }
+}

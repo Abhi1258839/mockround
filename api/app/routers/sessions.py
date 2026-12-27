@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, status
 
 from app.auth import User
-from app.deps import Config, ContentDep, Db, EmbedDep, LlmDep
+from app.deps import Config, ContentDep, Db, EmbedDep, LlmDep, RunnerDep
 from app.schemas import (
     ChatRequest,
     ChatResponse,
@@ -27,11 +27,17 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create(
-    req: CreateSessionRequest, user: User, db: Db, settings: Config, content: ContentDep, llm: LlmDep
+    req: CreateSessionRequest,
+    user: User,
+    db: Db,
+    settings: Config,
+    content: ContentDep,
+    llm: LlmDep,
+    runner: RunnerDep,
 ) -> SessionView:
     twists = llm is not None and settings.live_twists
     sid = await session_manager.create_session(db, settings, content, user.id, user.name, req, twists)
-    round1.start_preparing(db, llm, settings, sid)
+    round1.start_preparing(db, llm, settings, sid, runner)
     return await session_manager.get_session_view(db, settings, content, user.id, sid)
 
 
@@ -46,8 +52,10 @@ async def hint(session_id: UUID, req: HintRequest, user: User, db: Db) -> HintRe
 
 
 @router.post("/{session_id}/submit")
-async def submit(session_id: UUID, req: SubmitRequest, user: User, db: Db, llm: LlmDep) -> JudgeReview:
-    return await session_manager.submit_code(db, llm, user.id, session_id, req)
+async def submit(
+    session_id: UUID, req: SubmitRequest, user: User, db: Db, llm: LlmDep, runner: RunnerDep
+) -> JudgeReview:
+    return await session_manager.submit_code(db, llm, user.id, session_id, req, runner)
 
 
 @router.post("/{session_id}/chat")

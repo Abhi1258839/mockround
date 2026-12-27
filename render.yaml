@@ -7,7 +7,7 @@ services:
     plan: free
     region: singapore          # closest Render region to India
     rootDir: api
-    buildCommand: pip install uv && uv sync --frozen --no-dev
+    buildCommand: pip install uv && uv sync --frozen --no-dev && (npm ci --prefix runner || echo 'code runner not installed, AI-only judging')
     startCommand: .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     healthCheckPath: /health
     autoDeploy: true
@@ -38,6 +38,10 @@ services:
         value: gpt-oss:120b
       - key: GEMINI_API_KEY        # optional now: only used for Round 3 comparison embeddings
         sync: false
+      - key: NODE_VERSION          # the code runner (api/runner) needs Node 22+
+        value: "22"
+      - key: CODE_RUNNER_LANGUAGES # add cpp only on a plan with 1 GB+ memory: compiling C++ needs ~500 MB
+        value: python,javascript
       - key: CUTOFF_STANDARD
         value: "60"
       - key: CUTOFF_TOP

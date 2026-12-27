@@ -21,6 +21,7 @@ from app.config import Settings
 from app.db.pool import Conn, Database
 from app.schemas import JudgeReview
 from app.services import evidence, scoring
+from app.services.code_runner import CodeRunner
 
 log = logging.getLogger("mockround.round1")
 _tasks: set[asyncio.Task[None]] = set()
@@ -81,24 +82,30 @@ async def resolve_overdue(conn: Conn, rnd: asyncpg.Record) -> asyncpg.Record:
     return row
 
 
-def start_preparing(db: Database, llm: LLM | None, settings: Settings, session_id: UUID) -> None:
+def start_preparing(
+    db: Database, llm: LLM | None, settings: Settings, session_id: UUID, runner: CodeRunner | None = None
+) -> None:
     """Twist both problems in the background while the student reads the intro."""
     if llm is None or not settings.live_twists:
         return
-    task = asyncio.create_task(prepare_problems(db, llm, settings, session_id))
+    task = asyncio.create_task(prepare_problems(db, llm, settings, session_id, runner))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
 
 
-async def prepare_problems(db: Database, llm: LLM, settings: Settings, session_id: UUID) -> None:
+async def prepare_problems(
+    db: Database, llm: LLM, settings: Settings, session_id: UUID, runner: CodeRunner | None = None
+) -> None:
     for i in (0, 1):
         try:
-            await _prepare_one(db, llm, settings, session_id, i)
+            await _prepare_one(db, llm, settings, session_id, i, runner)
         except Exception:  # never let a background task die silently; the deadline fallback covers it
             log.exception("twist preparation crashed session=%s problem=%d", session_id, i)
 
 
-async def _prepare_one(db: Database, llm: LLM, settings: Settings, session_id: UUID, i: int) -> None:
+async def _prepare_one(
+    db: Database, llm: LLM, settings: Settings, session_id: UUID, i: int, runner: CodeRunner | None
+) -> None:
     async with db.service() as conn:
         rnd = await conn.fetchrow("select * from public.rounds where session_id = $1 and kind = 'coding'", session_id)
         if rnd is None or len(rnd["details"]["problems"]) <= i:
@@ -110,7 +117,7 @@ async def _prepare_one(db: Database, llm: LLM, settings: Settings, session_id: U
 
     t0 = time.monotonic()
     try:
-        outcome = await asyncio.wait_for(make_twist(llm, variant), settings.twist_budget_seconds)
+        outcome = await asyncio.wait_for(make_twist(llm, variant, runner), settings.twist_budget_seconds)
     except TimeoutError:
         outcome = TwistOutcome(False, None, None, "timed out", [])
     except LLMError as e:
@@ -176,17 +183,24 @@ def topic(i: int, stage: str) -> str:
 
 
 async def review_code(
-    llm: LLM | None, problem: dict[str, Any], code: str, language: str, approach: list[Turn]
+    llm: LLM | None,
+    problem: dict[str, Any],
+    code: str,
+    language: str,
+    approach: list[Turn],
+    runner: CodeRunner | None = None,
 ) -> JudgeReview:
     starter = (problem.get("starter_code") or {}).get(language, "")
     if llm is None:
         return placeholder_review(code, starter, problem)
-    if meaningful_lines(code, starter) < 3:
+    # A one-line solution can be right, so when the code can be run only an untouched editor counts as empty.
+    enough = 1 if runner is not None and runner.supports(language) else 3
+    if meaningful_lines(code, starter) < enough:
         review = placeholder_review(code, starter, problem)  # nothing written: a real 0, no call needed
         review.placeholder = False
         return review
     approach_text = "\n".join(f"{t.speaker}: {t.text}" for t in approach)
-    return await judge_code(llm, problem, code, language, approach_text)
+    return await judge_code(llm, problem, code, language, approach_text, runner)
 
 
 def complexity_challenge(p: dict[str, Any], turns: list[Turn], code: str, language: str) -> str | None:

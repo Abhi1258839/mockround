@@ -5,6 +5,11 @@ The checker never sees the writer's expected outputs: it derives every output it
 verified original (adapted to the new rule when the rule changed). The twist is served only if
 every output agrees and the checker's confidence is high. Otherwise the caller serves the
 verified variant, so nobody ever sees an unchecked problem.
+
+When the code runner is available nothing is worked out by hand: a second call writes its own simple
+solution from the twisted statement alone, both solutions are run on every input, and they must agree
+(a story-only twist must also agree with the verified original). The expected outputs shown to the
+student and used for grading are the ones the solutions really returned.
 """
 
 from __future__ import annotations
@@ -17,6 +22,15 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.ai.llm import LLM, prompt
+from app.services.code_runner import (
+    CodeRunner,
+    UnreadableError,
+    parse_args,
+    python_source,
+    same,
+    show,
+    signature_of,
+)
 
 
 class TwistExample(BaseModel):
@@ -62,6 +76,11 @@ class CheckOut(BaseModel):
     confidence: Literal["high", "medium", "low"]
 
 
+class SolverOut(BaseModel):
+    solution: str
+    confidence: Literal["high", "medium", "low"]
+
+
 @dataclass
 class TwistOutcome:
     passed: bool
@@ -96,9 +115,76 @@ def _original(v: dict[str, Any]) -> str:
     )
 
 
-async def make_twist(llm: LLM, variant: dict[str, Any]) -> TwistOutcome:
+async def _check_by_running(
+    llm: LLM, runner: CodeRunner, variant: dict[str, Any], signature: dict[str, Any], twist: TwistOut
+) -> TwistOutcome | None:
+    """Run the checks described at the top. None if the runner failed, so the caller checks by hand."""
+
+    def reject(reason: str, mismatches: list[dict[str, str]] | None = None) -> TwistOutcome:
+        return TwistOutcome(False, twist, None, reason, mismatches or [])
+
+    shown = [e.input for e in twist.examples] + [t.input for t in twist.tests]
+    try:
+        cases = [parse_args(x, signature) for x in shown]
+    except UnreadableError as e:
+        return reject(f"unreadable input: {e}")
+    # The original's own inputs are free extra checks (a rule twist can make one invalid, so errors there are ignored).
+    extra = [t["args"] for t in variant.get("tricky_inputs") or [] if t.get("args")]
+
+    solver_user = (
+        f"STATEMENT:\n{twist.statement}\n\nCONSTRAINTS:\n"
+        + "\n".join(twist.constraints)
+        + f"\n\nFUNCTION TO WRITE:\n{(variant.get('starter_code') or {}).get('python', '')}"
+    )
+    solver = await llm.json(prompt("twist_solver.v1"), solver_user, SolverOut, "strong", temperature=0.0)
+    if solver.confidence == "low":
+        return reject("solver found the statement unclear")
+
+    solutions = {"writer": twist.reference_solution, "solver": solver.solution}
+    if twist.twist_kind == "story":
+        solutions["original"] = variant["reference_solution"]
+    outputs = {}
+    for name, source in solutions.items():
+        run = await runner.run("python", python_source(source), signature, cases + extra)
+        if run is None:
+            return None
+        if run.compile_error:
+            return reject(f"{name} solution doesn't compile: {run.compile_error}")
+        outputs[name] = run.cases
+
+    compare = variant.get("compare") or "exact"
+    answers = []
+    mismatches: list[dict[str, str]] = []
+    for i, args in enumerate(cases + extra):
+        got = {name: cs[i] for name, cs in outputs.items()}
+        if i >= len(cases) and any(c.error for c in got.values()):
+            continue
+        first = got["writer"]
+        if any(c.error or not same(c.value, first.value, compare) for c in got.values()):
+            mismatches.append({"input": show(args), **{n: c.error or show(c.value) for n, c in got.items()}})
+        answers.append(show(first.value))
+    if mismatches:
+        return reject(f"solutions disagree on {len(mismatches)} inputs", mismatches)
+
+    fixed = twist.model_copy(deep=True)
+    for example, answer in zip(fixed.examples, answers, strict=False):
+        if normalise(example.output) != normalise(answer):
+            example.explanation = None  # it explained a wrong answer
+        example.output = answer
+    for test, answer in zip(fixed.tests, answers[len(fixed.examples) :], strict=False):
+        test.expected_output = answer
+    return TwistOutcome(True, fixed, None, f"{len(solutions)} solutions agree on every input", [])
+
+
+async def make_twist(llm: LLM, variant: dict[str, Any], runner: CodeRunner | None = None) -> TwistOutcome:
     writer_user = "Twist this verified problem.\n\nORIGINAL:\n" + _original(variant)
     twist = await llm.json(prompt("twist_writer.v1"), writer_user, TwistOut, "strong", temperature=0.9)
+
+    signature = signature_of(variant)
+    if runner is not None and runner.supports("python") and signature is not None:
+        outcome = await _check_by_running(llm, runner, variant, signature, twist)
+        if outcome is not None:
+            return outcome
 
     items = [(e.input, e.output) for e in twist.examples] + [(t.input, t.expected_output) for t in twist.tests]
     checker_user = (

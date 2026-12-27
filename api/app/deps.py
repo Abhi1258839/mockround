@@ -8,6 +8,7 @@ from app.ai.llm import LLM, Embedder
 from app.config import Settings, get_settings
 from app.content import Content, get_content
 from app.db.pool import Database
+from app.services.code_runner import CodeRunner
 from app.services.storage import Storage
 
 
@@ -31,9 +32,15 @@ def get_embedder(request: Request) -> Embedder | None:
     return emb
 
 
+def get_runner(request: Request) -> CodeRunner | None:
+    runner: CodeRunner | None = getattr(request.app.state, "runner", None)
+    return runner
+
+
 Db = Annotated[Database, Depends(get_db)]
 Store = Annotated[Storage, Depends(get_storage)]
 Config = Annotated[Settings, Depends(get_settings)]
 ContentDep = Annotated[Content, Depends(get_content)]
 LlmDep = Annotated[LLM | None, Depends(get_llm)]
 EmbedDep = Annotated[Embedder | None, Depends(get_embedder)]
+RunnerDep = Annotated[CodeRunner | None, Depends(get_runner)]

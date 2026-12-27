@@ -22,12 +22,20 @@ Commands below are for Windows PowerShell. On a Mac or Linux they are the same a
    ```powershell
    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
    ```
-3. **Node.js 20 or newer** (runs the website), from nodejs.org.
+3. **Node.js 22 or newer** (runs the website and the code sandbox), from nodejs.org.
 4. Get the code:
    ```powershell
    git clone https://github.com/Abhi1258839/mockround.git
    cd mockround
    ```
+
+5. Install the sandbox that runs submitted code (about 220 MB):
+   ```powershell
+   cd api\runner
+   npm ci
+   cd ..\..
+   ```
+   Without this step the AI only reads the code and will often misjudge it on a small model.
 
 ## 2. API settings: `api\.env`
 
@@ -88,7 +96,7 @@ sign-in sends you back to the live site, add it under Supabase > Authentication 
 cd mockround\api
 uv run uvicorn app.main:app --reload
 ```
-Look for `llm provider=ollama enabled=True` in the first lines.
+Look for `llm provider=ollama enabled=True` and `code runner on: cpp, python, javascript` in the first lines.
 
 ```powershell
 # window 2: the website
@@ -111,6 +119,11 @@ Open http://localhost:3000, sign in, and start an interview.
 
 ## What to expect from a 9B model
 
-The app works the same way, but the interviewer and especially the code judge are weaker than
-gpt-oss-120b or Gemini. The judge has to trace code by hand, and a small model makes more tracing
-mistakes. Use local runs to test the flow and the screens, not to trust the scores.
+The app works the same way, but the interviewer and the written feedback are weaker than gpt-oss-120b or
+Gemini. Whether C++, Python or JavaScript code is correct doesn't depend on the model: it is really run.
+Java is still read by the AI, so don't trust its Java scores. To check the judge on your model:
+
+```powershell
+cd api
+uv run python ..\evals\judge_check.py
+```

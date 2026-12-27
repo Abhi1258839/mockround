@@ -1,5 +1,10 @@
-"""The AI code judge (CLAUDE.md 8.3). A separate call from the interviewer, on the strong model.
+"""The code judge (CLAUDE.md 8.3 and 8.5). A separate call from the interviewer, on the strong model.
 
+When the code runner is available the submission is really run: the tests decide correctness, edge
+cases and ``fully_correct``, and the AI only writes what tests can't tell (complexity, code quality,
+why a test failed, the approach grade, follow-up questions).
+
+Otherwise (Java, or no runner on this server) the AI reads and traces the code.
 One run normally. A second independent run happens when the first is low-confidence or
 contradicts itself; if the two runs disagree on ``fully_correct`` or by more than 10 points,
 the review is marked low-confidence ("The interviewer isn't sure about correctness here") and
@@ -9,12 +14,15 @@ the review is marked low-confidence ("The interviewer isn't sure about correctne
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from app.ai.llm import LLM, prompt
 from app.schemas import Bug, EfficiencyPart, JudgeReview, RubricPart, Trace
+from app.services.code_runner import CodeRunner
+from app.services.code_tests import TestReport, run_tests
 
 MAX = {"correctness": 35, "efficiency": 20, "edge_cases": 10, "code_quality": 10}
 
@@ -43,6 +51,20 @@ class JudgeOut(BaseModel):
     followup_questions: list[str] = Field(default=[], max_length=6)
     fully_correct: bool
     confidence: Literal["high", "medium", "low"]
+
+
+class GroundedOut(BaseModel):
+    """What the AI adds when the tests have already decided correctness."""
+
+    approach_summary: str = ""
+    direction: Literal["same", "different_valid", "wrong_direction"] = "same"
+    diagnosis: str = ""
+    bugs: list[Bug] = []
+    efficiency: EffPart
+    code_quality: Part
+    weak_spots_for_followups: list[str] = []
+    approach_explanation: Part | None = None
+    followup_questions: list[str] = Field(default=[], max_length=6)
 
 
 def _clamp(v: float, hi: int) -> float:
@@ -79,16 +101,37 @@ def code_points(r: JudgeReview) -> float:
     return r.correctness.score + r.efficiency.score + r.edge_cases.score + r.code_quality.score
 
 
-def _input(problem: dict[str, Any], code: str, language: str, approach: str) -> str:
+def _results(r: TestReport) -> Any:
+    if r.compile_error is not None:
+        return f"THE CODE DOES NOT COMPILE: {r.compile_error}"
+    verdict = (
+        "EVERY TEST PASSED. The code is correct." if r.all_passed else f"{r.passed} of {len(r.traces)} tests passed."
+    )
+    return {
+        "verdict": verdict,
+        "tests": [
+            {"input": t.input, "expected": t.expected, "actual": t.predicted, "result": "PASS" if t.match else "FAIL"}
+            for t in r.traces
+        ],
+    }
+
+
+def _input(problem: dict[str, Any], code: str, language: str, approach: str, report: TestReport | None = None) -> str:
+    if report is None:
+        tests: dict[str, Any] = {
+            "examples": [{"input": e["input"], "expected": e["output"]} for e in problem.get("examples") or []],
+            "tests": [
+                {"input": t["input"], "expected": t["expected_output"], "why_tricky": t.get("why_tricky", "")}
+                for t in problem.get("tricky_inputs") or []
+            ],
+        }
+    else:
+        tests = {"TEST RESULTS": _results(report)}
     return (
         json.dumps(
             {
                 "statement_the_student_saw": problem["statement"],
-                "examples": [{"input": e["input"], "expected": e["output"]} for e in problem.get("examples") or []],
-                "tests": [
-                    {"input": t["input"], "expected": t["expected_output"], "why_tricky": t.get("why_tricky", "")}
-                    for t in problem.get("tricky_inputs") or []
-                ],
+                **tests,
                 "reference_solution": problem["reference_solution"],
                 "optimal_time": problem.get("optimal_time"),
                 "optimal_space": problem.get("optimal_space"),
@@ -104,12 +147,85 @@ def _input(problem: dict[str, Any], code: str, language: str, approach: str) -> 
     )
 
 
-async def judge_code(llm: LLM, problem: dict[str, Any], code: str, language: str, approach: str) -> JudgeReview:
+def grounded_review(report: TestReport, o: GroundedOut, fallback_followups: list[str]) -> JudgeReview:
+    """Correctness and edge cases are arithmetic on real results; the AI's words can't change them."""
+    total, passed = len(report.traces), report.passed
+    diagnosis = f" {o.diagnosis.strip()}" if o.diagnosis.strip() and not report.all_passed else ""
+    if report.compile_error is not None:
+        # Nothing ran. Some credit for an approach that would work, as an interviewer would give.
+        credit = 0 if o.direction == "wrong_direction" else 10
+        correctness = RubricPart(score=credit, max=35, reason=f"Doesn't compile: {report.compile_error}.{diagnosis}")
+        edge = RubricPart(score=0, max=10, reason="Not tested, because the code doesn't compile.")
+    else:
+        first = next((t for t in report.traces if not t.match), None)
+        if first is None:
+            correctness = RubricPart(
+                score=35, max=35, reason=f"Your code was run on {total} tests and passed all of them."
+            )
+        else:
+            correctness = RubricPart(
+                score=float(round(30 * passed / total)),
+                max=35,
+                reason=f"Your code was run on {total} tests and passed {passed}. For {first.input} it should give "
+                f"{first.expected}; the result was: {first.predicted}.{diagnosis}",
+            )
+        hidden = [t for t, tricky in zip(report.traces, report.tricky, strict=True) if tricky] or report.traces
+        ok = sum(t.match for t in hidden)
+        edge = RubricPart(
+            score=float(round(10 * ok / len(hidden))), max=10, reason=f"Passed {ok} of {len(hidden)} tricky inputs."
+        )
+    return JudgeReview(
+        traces=report.traces,
+        correctness=correctness,
+        efficiency=EfficiencyPart(
+            score=_clamp(o.efficiency.score, 20),
+            max=20,
+            time=o.efficiency.time,
+            space=o.efficiency.space,
+            reason=o.efficiency.reason,
+        ),
+        edge_cases=edge,
+        code_quality=RubricPart(score=_clamp(o.code_quality.score, 10), max=10, reason=o.code_quality.reason),
+        bugs=[] if report.all_passed else o.bugs,
+        weak_spots_for_followups=o.weak_spots_for_followups,
+        followups=(o.followup_questions or fallback_followups)[:4],
+        fully_correct=report.all_passed,
+        confidence="high",
+        executed=True,
+        approach_summary=o.approach_summary,
+        approach_score=_clamp(o.approach_explanation.score, 7) if o.approach_explanation else 0.0,
+        approach_reason=o.approach_explanation.reason if o.approach_explanation else "",
+    )
+
+
+_SECOND_THOUGHTS = re.compile(r"\b(wait|re-?trac\w*|let me|let's|on second thought)\b", re.I)
+
+
+def unreliable(r: JudgeReview) -> bool:
+    """Signs that a hand trace went wrong: a failing trace (worth a second look before failing anyone), the
+    same input traced to two results, or the model arguing with itself in the notes."""
+    seen: dict[str, str] = {}
+    for t in r.traces:
+        if not t.match or _SECOND_THOUGHTS.search(t.note):
+            return True
+        if seen.setdefault(t.input, t.predicted) != t.predicted:
+            return True
+    return False
+
+
+async def judge_code(
+    llm: LLM, problem: dict[str, Any], code: str, language: str, approach: str, runner: CodeRunner | None = None
+) -> JudgeReview:
     fallback = [f["question"] for f in problem.get("followups") or []]
+    report = await run_tests(runner, problem, code, language)
+    if report is not None:
+        facts = _input(problem, code, language, approach, report)
+        return grounded_review(
+            report, await llm.json(prompt("judge_code.v3"), facts, GroundedOut, "strong", 0.1), fallback
+        )
     user = _input(problem, code, language, approach)
     first = to_review(await llm.json(prompt("judge_code.v2"), user, JudgeOut, "strong", 0.1), fallback)
-    contradicts = any(not t.match for t in first.traces) and first.correctness.score >= 35
-    if first.confidence != "low" and not contradicts:
+    if first.confidence != "low" and not unreliable(first):
         return first
     second = to_review(await llm.json(prompt("judge_code.v2"), user, JudgeOut, "strong", 0.4), fallback)
     if first.fully_correct != second.fully_correct or abs(code_points(first) - code_points(second)) > 10:
