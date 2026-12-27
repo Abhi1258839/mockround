@@ -7,7 +7,15 @@ from typing import Any
 import pytest
 
 from app.ai import fundamentals as fai
-from app.ai.conversation import AsideOut, ignores_student, introduces_method, may_be_aside, reply_to_aside
+from app.ai.conversation import (
+    AsideOut,
+    asks_example,
+    gives_output,
+    ignores_student,
+    introduces_method,
+    may_be_aside,
+    reply_to_aside,
+)
 from app.ai.interviewer import PLAIN_REPLY, Turn, check_approach, solve_reply
 
 PROBLEM = {"title": "T", "statement": "Find it.", "examples": [{"input": "a", "output": "b"}], "constraints": "n >= 1"}
@@ -168,3 +176,32 @@ async def test_a_question_in_round_two_is_answered_not_graded(
     assert [c["text"] for c in f["chat"][-2:]] == ["what do u mean", "Let me put it another way."]
     await talk("answer", "it stores things in some order")
     assert len(judged) == 1
+
+
+def test_reading_the_students_answer_to_the_example() -> None:
+    assert gives_output("it returns 1", "1") and gives_output("i get [0,3].", "[0, 3]")
+    assert not any(gives_output(t, "1") for t in ("thats O(1)", "-1", "11", "1.5"))
+    assert asks_example("What do you return for [9,7,4]?", "a = [9, 7, 4], t = 7")
+    assert not asks_example("What time complexity is that?", "a = [9, 7, 4], t = 7")
+    assert introduces_method("Okay, a linear scan.", "i loop from the start") is None
+
+
+async def test_answering_the_example_moves_the_chat_on() -> None:
+    unsure = {"idea": "x", "example_result": "?", "verdict": "unclear"}
+    ask = "What does your idea return on the first example?"
+    say = {"intent": "approach", "say": "Okay, b. What time complexity does that give?"}
+    llm = Scripted(APPROACH, unsure, say)
+    turns = chat("Walk me through it.", "binary search", ask, "it returns b")
+    assert await solve_reply(llm, PROBLEM, "", "python", turns, 40, 0) == say["say"]
+    assert "ask what time complexity" in llm.prompts[2]
+    wrong = Scripted(APPROACH, unsure, {"intent": "approach", "say": "Does that match the output shown?"})
+    await solve_reply(wrong, PROBLEM, "", "python", chat("Hi.", "scan", ask, "it returns c"), 40, 0)
+    assert "compare what they got" in wrong.prompts[2]
+
+
+async def test_it_does_not_nag_about_the_example() -> None:
+    ask, again = "What does it return on the example?", "Which output does the example give you, step by step?"
+    code_it = {"intent": "approach", "say": "Alright, go ahead and code it, then try the example."}
+    llm = Scripted(APPROACH, FAILS, code_it)
+    turns = chat("Hi.", "last index", ask, "c", again, "still c")
+    assert await solve_reply(llm, PROBLEM, "", "python", turns, 40, 0) == code_it["say"]

@@ -77,7 +77,13 @@ async def main() -> None:
             t = time.monotonic()
             say = await solve_reply(llm, PROBLEM, "", "python", opening, 40, 0)
             bad = {"works", "fails"} - {want}
-            print(f"  [{'WRONG' if verdict in bad else 'ok'}: {verdict}] {say}   [{time.monotonic() - t:.1f} s]")
+            mark = "WRONG" if verdict in bad else "ok" if verdict == want else "NEUTRAL"
+            print(f"  [{mark}: {verdict}] {say}   [{time.monotonic() - t:.1f} s]")
+    for answer in ("it returns 1", "it returns 3"):
+        turns = [Turn(speaker="ai", text=APPROACH_QUESTION), Turn(speaker="user", text=CODING[0])]
+        turns.append(Turn(speaker="ai", text="Okay. What does your idea return for [9, 7, 7, 4] with target 7?"))
+        turns.append(Turn(speaker="user", text=answer))
+        print(f"TRACED THE EXAMPLE, {answer}: {await solve_reply(llm, PROBLEM, '', 'python', turns, 40, 0)}")
     print()
     turns = [Turn(speaker="ai", text=APPROACH_QUESTION)]
     print("CODING CHAT\nAI:  " + APPROACH_QUESTION)

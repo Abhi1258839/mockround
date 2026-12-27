@@ -68,6 +68,7 @@ def transcript(turns: list[Turn]) -> str:
 
 class ApproachOut(BaseModel):
     idea: str = ""
+    steps: str = ""  # room to work through the example before giving a result
     example_result: str = "?"
     verdict: Literal["works", "fails", "unclear"] = "unclear"
 
@@ -111,6 +112,8 @@ async def solve_reply(
     """Respond to the student's latest message while they plan and code."""
     from app.ai.conversation import (  # conversation.py imports Turn from here
         approves,
+        asks_example,
+        gives_output,
         ignores_student,
         introduces_method,
         objects,
@@ -130,18 +133,36 @@ async def solve_reply(
     earlier = [t.text for t in turns if t.speaker == "ai"]
     out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.4)
     fallback = PLAIN_REPLY[out.intent]
-    checked = out.intent == "approach"
+    first = (problem.get("examples") or [{"input": "a small input of your own", "output": ""}])[0]
+    asked = sum(asks_example(line, first["input"]) for line in earlier)
+    # They were asked what their idea returns on the example, and this is their answer.
+    traced = asked > 0 and asks_example(earlier[-1], first["input"]) and out.intent in ("approach", "progress")
+    checked = out.intent == "approach" or traced
+    may_code = False
     if checked:
         # The first call only told us what kind of message it is. Now find out whether the idea works,
         # and write the reply knowing that.
         verdict = await check_approach(llm, problem, said)
-        first = (problem.get("examples") or [{"input": "a small input of your own", "output": ""}])[0]
+        if traced and verdict == "unsure" and gives_output(turns[-1].text, first["output"]):
+            verdict = "works"
+        may_code = verdict == "works"
         if verdict == "works" and evidence.claimed_time(said) is None:
             advice = "The idea works. Acknowledge it neutrally and ask what time complexity it gives."
             fallback = "Okay, I follow the idea. What time complexity do you expect from it?"
         elif verdict == "works":
             advice = "The idea works and they gave a complexity. Acknowledge it neutrally and let them code."
             fallback = "Okay, that's clear. Go ahead and code it."
+        elif asked >= 2:
+            # Two tries are enough. A real interviewer lets the code show it.
+            may_code = True
+            advice = "Don't say whether the idea works. Tell them to code it and try the first example on their code."
+            fallback = "Alright, code it up, and check the first example against your code as you go."
+        elif traced:
+            advice = (
+                "Don't say whether the idea works and don't tell them to code. They just worked through the first "
+                "example. Ask them to compare what they got with the output shown in the problem."
+            )
+            fallback = "How does that compare with the output the problem shows for that example?"
         else:
             doubt = "The idea does not work" if verdict == "fails" else "It isn't clear whether the idea works"
             advice = (
@@ -158,7 +179,7 @@ async def solve_reply(
     def problem_with(say: str) -> str | None:
         if checked and objects(say):
             return "Don't correct or lecture them: follow CHECK OF THEIR IDEA."
-        if checked and verdict != "works" and ("?" not in say or approves(say)):
+        if checked and not may_code and ("?" not in say or approves(say)):
             return "They shouldn't code yet: follow CHECK OF THEIR IDEA and ask the question."
         if ignores_student(say, earlier):
             return "That ignores the latest message: it repeats you or speaks as the student."
