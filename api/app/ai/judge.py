@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
+from app.ai.lenient import at_most
 from app.ai.llm import LLM, prompt
 from app.schemas import Bug, EfficiencyPart, JudgeReview, RubricPart, Trace
 from app.services import evidence
@@ -49,7 +50,7 @@ class JudgeOut(BaseModel):
     bugs: list[Bug] = []
     weak_spots_for_followups: list[str] = []
     approach_explanation: Part | None = None
-    followup_questions: list[str] = Field(default=[], max_length=6)
+    followup_questions: Annotated[list[str], at_most(6)] = []
     fully_correct: bool
     confidence: Literal["high", "medium", "low"]
 
@@ -65,7 +66,7 @@ class GroundedOut(BaseModel):
     code_quality: Part
     weak_spots_for_followups: list[str] = []
     approach_explanation: Part | None = None
-    followup_questions: list[str] = Field(default=[], max_length=6)
+    followup_questions: Annotated[list[str], at_most(6)] = []
 
 
 def _clamp(v: float, hi: int) -> float:

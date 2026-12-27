@@ -270,3 +270,13 @@ async def test_submit_runs_the_code_end_to_end(app_client: Any, new_user: Any, r
         assert review["traces"][0]["predicted"] == '"wrong"'
     finally:
         app.state.llm = app.state.runner = None
+
+
+async def test_small_model_slips_dont_lose_the_problem(runner: CodeRunner) -> None:
+    # Seen on qwen3.5:4b: four hints instead of three, and a renamed function.
+    slips = twist(AT_OR_BELOW.replace("first_index_desc", "find_decay_step"))
+    slips["hints"] = ["1", "2", "3", "4"]
+    slips["tests"] = [*slips["tests"], {"input": "a = sorted list, x = 3", "expected_output": "1"}]
+    llm = FakeLLM({TwistOut: slips, SolverOut: {"solution": AT_OR_BELOW, "confidence": "high"}})
+    out = await make_twist(llm, VARIANT, runner)
+    assert out.passed and out.twist and out.twist.hints == ["1", "2", "3"] and len(out.twist.tests) == 5

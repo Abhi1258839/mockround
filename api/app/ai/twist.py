@@ -17,10 +17,11 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.ai.lenient import at_most
 from app.ai.llm import LLM, prompt
 from app.services.code_runner import (
     CodeRunner,
@@ -29,7 +30,6 @@ from app.services.code_runner import (
     python_source,
     same,
     show,
-    signature_of,
 )
 
 
@@ -55,12 +55,12 @@ class TwistOut(BaseModel):
     twist_summary: str
     title: str
     statement: str
-    examples: list[TwistExample] = Field(min_length=1, max_length=4)
+    examples: Annotated[list[TwistExample], at_most(4)] = Field(min_length=1)
     constraints: list[str]
     reference_solution: str
-    tests: list[TwistTest] = Field(min_length=4, max_length=8)
-    hints: list[str] = Field(min_length=3, max_length=3)
-    followups: list[TwistFollowup] = Field(min_length=2, max_length=6)
+    tests: Annotated[list[TwistTest], at_most(8)] = Field(min_length=4)
+    hints: Annotated[list[str], at_most(3)] = Field(min_length=3)
+    followups: Annotated[list[TwistFollowup], at_most(6)] = Field(min_length=2)
     optimal_time: str
     optimal_space: str
 
@@ -115,6 +115,12 @@ def _original(v: dict[str, Any]) -> str:
     )
 
 
+def with_name(source: str, name: str) -> str:
+    """Small models often rename the function to fit the new story. If there is exactly one, use it."""
+    found = re.findall(r"^def (\w+)\(", source, re.M)
+    return f"{source}\n\n{name} = {found[0]}\n" if len(found) == 1 and found[0] != name else source
+
+
 async def _check_by_running(
     llm: LLM, runner: CodeRunner, variant: dict[str, Any], signature: dict[str, Any], twist: TwistOut
 ) -> TwistOutcome | None:
@@ -123,6 +129,18 @@ async def _check_by_running(
     def reject(reason: str, mismatches: list[dict[str, str]] | None = None) -> TwistOutcome:
         return TwistOutcome(False, twist, None, reason, mismatches or [])
 
+    def readable(text: str) -> bool:
+        try:
+            parse_args(text, signature)
+        except UnreadableError:
+            return False
+        return True
+
+    # One badly written test isn't worth losing the problem over, as long as enough are left.
+    tests = [t for t in twist.tests if readable(t.input)]
+    if len(tests) < 4:
+        return reject(f"only {len(tests)} readable tests")
+    twist = twist.model_copy(update={"tests": tests})
     shown = [e.input for e in twist.examples] + [t.input for t in twist.tests]
     try:
         cases = [parse_args(x, signature) for x in shown]
@@ -140,23 +158,27 @@ async def _check_by_running(
     if solver.confidence == "low":
         return reject("solver found the statement unclear")
 
-    solutions = {"writer": twist.reference_solution, "solver": solver.solution}
+    name = signature["name"]
+    solutions = {
+        "writer": with_name(python_source(twist.reference_solution), name),
+        "solver": with_name(python_source(solver.solution), name),
+    }
     if twist.twist_kind == "story":
         solutions["original"] = variant["reference_solution"]
     outputs = {}
-    for name, source in solutions.items():
+    for who, source in solutions.items():
         run = await runner.run("python", python_source(source), signature, cases + extra)
         if run is None:
             return None
         if run.compile_error:
-            return reject(f"{name} solution doesn't compile: {run.compile_error}")
-        outputs[name] = run.cases
+            return reject(f"{who} solution doesn't compile: {run.compile_error}")
+        outputs[who] = run.cases
 
     compare = variant.get("compare") or "exact"
     answers = []
     mismatches: list[dict[str, str]] = []
     for i, args in enumerate(cases + extra):
-        got = {name: cs[i] for name, cs in outputs.items()}
+        got = {who: cs[i] for who, cs in outputs.items()}
         if i >= len(cases) and any(c.error for c in got.values()):
             continue
         first = got["writer"]
@@ -178,9 +200,12 @@ async def _check_by_running(
 
 async def make_twist(llm: LLM, variant: dict[str, Any], runner: CodeRunner | None = None) -> TwistOutcome:
     writer_user = "Twist this verified problem.\n\nORIGINAL:\n" + _original(variant)
+    signature = signature_of(variant)
+    if signature is not None:
+        params = ", ".join(p["name"] for p in signature["params"])
+        writer_user += f"\n\nThe reference solution must define {signature['name']}({params})."
     twist = await llm.json(prompt("twist_writer.v1"), writer_user, TwistOut, "strong", temperature=0.9)
 
-    signature = signature_of(variant)
     if runner is not None and runner.supports("python") and signature is not None:
         outcome = await _check_by_running(llm, runner, variant, signature, twist)
         if outcome is not None:
