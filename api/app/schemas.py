@@ -192,7 +192,7 @@ class TalkRequest(ApiModel):
     """One move in Round 2 or 3: open the round, answer, skip the topic (Round 2) or end on time-up."""
 
     action: Literal["start", "answer", "skip", "end"]
-    text: str = Field(default="", max_length=3000)
+    text: str = Field(default="", max_length=5000)
 
 
 # ---------------------------------------------------------------- sessions
@@ -242,9 +242,18 @@ class SubmitRequest(ApiModel):
 
 class ChatRequest(ApiModel):
     problem_index: int = Field(ge=0, le=1)
-    text: str = Field(min_length=1, max_length=2000)
+    text: str = Field(min_length=1, max_length=4000)
     code: str = Field(default="", max_length=50_000)
     language: Language = "cpp"
+
+
+class VoiceTiming(ApiModel):
+    """One spoken turn, in milliseconds: from the student's last word to the interviewer's first."""
+
+    pause_ms: int = Field(ge=0, le=600_000)  # silence we waited to be sure they had finished
+    reply_ms: int = Field(ge=0, le=600_000)  # server and AI
+    voice_ms: int = Field(ge=0, le=600_000)  # until the browser started speaking
+    total_ms: int = Field(ge=0, le=600_000)
 
 
 class Assessment(ApiModel):

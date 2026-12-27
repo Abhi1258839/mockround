@@ -507,6 +507,7 @@ REST (JWT required unless marked public):
 | GET | /sessions/{id} | current state |
 | POST | /sessions/{id}/submit | submit code for the current problem |
 | POST | /sessions/{id}/hint | next hint (costs points) |
+| POST | /sessions/{id}/voice-timing | how long a spoken reply took, logged (Phase 6) |
 | POST | /sessions/{id}/next | move to next problem / round |
 | GET | /sessions/{id}/scorecard | final scorecard (job until ready) |
 | GET | /progress | history + trends |
@@ -755,7 +756,7 @@ When there is a real choice, give me 2–3 options with trade-offs and let me pi
 - [ ] **Phase 3 — Problem bank.** `bank/` tooling: 150 base problems in our own words, variant generation, Docker-sandbox verification, tricky inputs, loading verified variants into the DB (the base and fallback for live twists). Report counts, discard rate and cost.
 - [x] **Phase 4 — Round 1 live.** (Done 15 Dec 2026 with Gemini free tier, REST turns instead of WebSocket and Postgres state instead of Redis; see docs/phases/phase-4.md for what was deferred.) WebSocket session, Redis session state, streaming text interviewer, live problem twists with the dry-run check and verified fallback (section 8.1), approach question, code snapshots, hints, sharp AI judge (section 8.3), follow-ups, scoring, cutoff, round result.
 - [ ] **Phase 5 — Rounds 2 and 3.** (Built 15 Dec 2026, awaiting review; see docs/phases/phase-5.md.) Role/topic content files, depth-ladder interviewer + judge, resume upload + parsing + correction screen, 7-step resume ladder, topic_scores.
-- [ ] **Phase 6 — Voice.** Streaming speech-to-text and text-to-speech over the WebSocket, interruption handling, mic check, latency measurement; text mode stays as fallback.
+- [ ] **Phase 6 — Voice.** (Built 27 Dec 2026 with the browser's own speech instead of a WebSocket, awaiting a test with a real microphone; see docs/phases/phase-6.md.) Streaming speech-to-text and text-to-speech over the WebSocket, interruption handling, mic check, latency measurement; text mode stays as fallback.
 - [ ] **Phase 7 — Scorecard, progress, community.** Scorecard worker, moments with timestamps, filler words, readiness, progress charts, practice mode, Experiences with moderation, batch insights.
 - [ ] **Phase 8 — Scale and quality.** Caching, limits, cost tracking, retries, Sentry, k6 load tests against section 13 targets, evals and cutoff calibration (section 12), consistency memory (section 12.1), code-execution sandbox as a second check for twists and grading (section 8.5). Before/after numbers in docs/phases/phase-8.md.
 - [ ] **Phase 9 — Launch.** Onboarding, analytics (PostHog), share-scorecard image, README with architecture diagram, screenshots and real metrics.

@@ -95,7 +95,7 @@ export default function ResumePage() {
             className="h-[55vh] min-h-[360px]"
             messages={messages}
             streaming={thinking ? "" : null}
-            onSend={(text) => void send("answer", text)}
+            onSend={(text) => send("answer", text)}
             mode={server.mode}
             disabled={thinking || finished || round.chat.length === 0}
           />
