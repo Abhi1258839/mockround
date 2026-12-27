@@ -205,3 +205,11 @@ async def test_it_does_not_nag_about_the_example() -> None:
     llm = Scripted(APPROACH, FAILS, code_it)
     turns = chat("Hi.", "last index", ask, "c", again, "still c")
     assert await solve_reply(llm, PROBLEM, "", "python", turns, 40, 0) == code_it["say"]
+
+
+async def test_the_opening_explanation_is_always_checked() -> None:
+    misread = {"intent": "confused", "say": "Sorry, I meant the readings never increase."}
+    ask = {"intent": "approach", "say": "You're assuming the last one is it. What does the example return then?"}
+    llm = Scripted(misread, FAILS, ask)
+    turns = chat("Walk me through it.", "the readings go up so i just return the last index")
+    assert await solve_reply(llm, PROBLEM, "", "python", turns, 40, 0) == ask["say"]

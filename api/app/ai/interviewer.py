@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator
@@ -137,7 +138,9 @@ async def solve_reply(
     asked = sum(asks_example(line, first["input"]) for line in earlier)
     # They were asked what their idea returns on the example, and this is their answer.
     traced = asked > 0 and asks_example(earlier[-1], first["input"]) and out.intent in ("approach", "progress")
-    checked = out.intent == "approach" or traced
+    # Their first long message answers "walk me through your approach", even if it sounds confused.
+    opening = len(said) == 1 and len(said[0].split()) >= 8 and "?" not in said[0] and out.intent != "help"
+    checked = out.intent == "approach" or traced or opening
     may_code = False
     if checked:
         # The first call only told us what kind of message it is. Now find out whether the idea works,
@@ -177,7 +180,8 @@ async def solve_reply(
     known = "\n".join([problem["statement"], code, *said])
 
     def problem_with(say: str) -> str | None:
-        if checked and objects(say):
+        # Naming their assumption is a fair way to question an idea that fails.
+        if checked and objects(re.sub(r"(?i)\byou(?:'re| are) assuming\b", "", say) if verdict == "fails" else say):
             return "Don't correct or lecture them: follow CHECK OF THEIR IDEA."
         if checked and not may_code and ("?" not in say or approves(say)):
             return "They shouldn't code yet: follow CHECK OF THEIR IDEA and ask the question."
