@@ -65,6 +65,8 @@ export interface JudgeReview {
   fullyCorrect: boolean;
   confidence: "high" | "medium" | "low";
   placeholder?: boolean;
+  /** true: the traces are real test runs. false: the AI read the code without running it. */
+  executed?: boolean;
   approachSummary?: string;
   approachScore?: number | null;
   approachReason?: string;

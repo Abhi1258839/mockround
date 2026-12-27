@@ -52,6 +52,15 @@ class Settings(BaseSettings):
     llm_max_concurrency: int = 3  # free tier has low requests-per-minute limits
     twist_budget_seconds: float = 60.0  # after this the verified variant is served instead
     live_twists: bool = True
+    # Off: twists only change the story, and are always checked against the verified original solution.
+    # A 4B model got a rule change wrong and its check missed it (docs/DECISIONS.md, 27 Dec 2026).
+    twist_rule_changes: bool = False
+    # Runs submitted code in a WebAssembly sandbox (api/runner; needs Node 22+ and `npm ci` there).
+    # Empty = off, and the AI reads the code instead. Compiling C++ needs about 500 MB of free memory.
+    code_runner_languages: str = "cpp,python,javascript"
+    code_runner_node: str = "node"  # not NODE_PATH, which Node itself uses for something else
+    code_case_ms: int = 3000
+    code_run_seconds: float = 60.0
     max_chat_turns_per_problem: int = 30
 
     # Phase 5: rounds 2 and 3.

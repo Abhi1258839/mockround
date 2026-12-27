@@ -84,6 +84,7 @@ class JudgeReview(ApiModel):
     approach_score: float | None = None  # 0-7, the judge's grade of the approach explanation
     approach_reason: str = ""
     placeholder: bool = False
+    executed: bool = False  # the traces are real test runs, not the AI's reading
 
 
 class CodingProblemView(ApiModel):

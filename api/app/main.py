@@ -13,6 +13,7 @@ from app.config import get_settings
 from app.content import get_content
 from app.db.pool import Database
 from app.routers import dashboard, experiences, profile, resume, sessions
+from app.services.code_runner import make_runner
 from app.services.errors import SessionError
 from app.services.storage import SupabaseStorage
 
@@ -32,6 +33,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.info("llm provider=%s enabled=%s", settings.llm_provider, app.state.llm is not None)
     if not hasattr(app.state, "embedder"):
         app.state.embedder = make_embedder(settings)
+    if not hasattr(app.state, "runner"):
+        app.state.runner = make_runner(settings)
     if not hasattr(app.state, "storage"):
         app.state.storage = SupabaseStorage(settings)
     yield

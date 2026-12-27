@@ -38,6 +38,7 @@ from app.schemas import (
     SubmitRequest,
 )
 from app.services import round1, round2, round3, scoring
+from app.services.code_runner import CodeRunner
 from app.services.errors import SessionError
 
 ROUND_ORDER = ["coding", "fundamentals", "resume"]
@@ -306,7 +307,12 @@ async def take_hint(db: Database, user_id: UUID, session_id: UUID, problem_index
 
 
 async def submit_code(
-    db: Database, llm: LLM | None, user_id: UUID, session_id: UUID, req: SubmitRequest
+    db: Database,
+    llm: LLM | None,
+    user_id: UUID,
+    session_id: UUID,
+    req: SubmitRequest,
+    runner: CodeRunner | None = None,
 ) -> JudgeReview:
     # 1. Check the rules and read what the judge needs (short transaction, no LLM call inside).
     async with db.service() as conn:
@@ -322,7 +328,7 @@ async def submit_code(
 
     # 2. The judge: a separate call on the strong model (can take 10-40 s on the free tier).
     try:
-        review = await round1.review_code(llm, problem, req.code, req.language, approach)
+        review = await round1.review_code(llm, problem, req.code, req.language, approach, runner)
     except LLMError as e:
         raise SessionError(503, e.user_message) from e
     approach_given = req.approach_given or any(t.speaker == "user" for t in approach)

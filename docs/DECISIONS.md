@@ -357,3 +357,29 @@ Newest entries at the bottom of each phase.
 - **Trade-offs:** One extra fast call on messages that look like questions. The model can misclassify an answer phrased as a question; the prompt leans towards "answer". The timer keeps running during asides. `evals/chat_check.py` runs real chats through the configured model.
 - **Approach check:** on qwen3.5:4b the interviewer argued with a correct approach about half the time; blocking objections then made it approve wrong ones. So when the student explains an idea, a separate call (`approach_check.v1`) gets the reference solution and applies the student's idea to an example whose answer we know. Code compares the output. Only if the verdict and the example agree does the interviewer accept the idea or doubt it; otherwise it asks the student to trace the example, which is a fair question either way. If their answer matches, the idea is accepted; after two tries they are told to code it. Cost: two extra calls on messages that explain an approach.
 - **Planning steps in code (`services/planning.py`):** abf's chat got stuck: the model asked for the complexity and the same example again and again and never said to start. Now the server reads the conversation and picks the next step: check the idea, trace the example, complexity if not given, one probe of the claim, then "start coding". Each happens at most once, and the student can start at any time. After that it asks nothing more until there is code; it only answers. The model only words the step; a line that does something else is retried, then replaced by a fixed line. The step is worked out from the saved chat, so there is no new state to store. Trade-off: steps are recognised by wording, so an unusual phrasing can be rejected and replaced by the fixed line. The probe is asked if the claim is slower than the best solution, or looks too fast for an idea that visits every element.
+
+## Running submitted code for real (27 Dec 2026)
+
+### Real test results decide correctness, not the AI
+- **Problem:** a correct C++ binary search got 5/35. The local 4B model traced it wrongly on 5 of 8 inputs, claimed it finds the last index, and traced one input twice with different results. Separately, the problem had a wrong expected answer (`a = [90, 75, 60], x = 80` says -1, but 75 <= 80 so it is 1): the twist and its checker were both worked out by hand by the same model.
+- **Decision:** the sandbox planned for Phase 8 is built now. Tests decide correctness, edge cases and `fully_correct`. The AI keeps what tests can't tell. Twists are checked by running two independent solutions.
+- **Who chose:** recommended in the project thread and approved to go ahead by the project coordinator, pending the owner's review of the pull request.
+- **Alternatives:** more AI double-checks (fewer wrong verdicts, more "not sure", still guesses); a hosted execution API (a paid service that sees student code); Docker per run (stronger isolation and every language, but not available on Render's normal plans or by default on a laptop).
+
+### Sandbox: WebAssembly in a separate Node process
+- **Decision:** `api/runner` (Node 22+). C++ is compiled by clang, itself WebAssembly (`@yowasp/clang`); Python is CPython 3.11 (`@runno/sandbox`); JavaScript is QuickJS (`quickjs-wasi`). Files are in memory only (`@bjorn3/browser_wasi_shim`). Versions are pinned.
+- **Isolation:** WebAssembly has no way to reach files, the network or other processes. Memory is capped at 256 MB and each case at 3 s. The Node process gets no environment variables, so no keys, and Node's permission model limits it to reading its own folder. Expected answers are never sent to it.
+- **Trade-offs:** about 220 MB of packages. Compiling C++ takes 3 to 4 s and about 450-500 MB of memory, too much for Render's free 512 MB, so `render.yaml` enables only Python and JavaScript there; C++ on the live site is still read by the AI. No Java. `long` is 32-bit in this target, so it is widened to `long long` first. C++ `try`/`catch` isn't supported and falls back to the AI.
+- **Limits:** 7 to 9 tests can miss a rare bug, and slow code is judged by the AI's complexity estimate, not by timing.
+- **Checked on:** all 60 bank variants, where every reference solution passes its own tests in the sandbox and the C++ and JavaScript wrappers work for every signature.
+- **Tried on the owner's laptop (27 Dec 2026):** `evals/judge_check.py` with the local 4B model gave the right verdict on all 5 submissions in both runs; the reported code got 35/35.
+
+### Efficiency points come from the rubric
+- **Decision:** the AI names the time and space complexity; code turns that into points (optimal 20, worse space 15, one class slower 12, slower still 5). The AI's own number is used only for a complexity we don't recognise. The judge now also gets the problem's constraints.
+- **Why:** on the laptop run the AI called the reported solution optimal and still gave it 15/20, and gave the same wrong code 5 and then 12. Without the constraints it also guessed that a sorted list might not be sorted.
+- **Trade-offs:** if the AI names the wrong complexity, the points are still wrong.
+
+### AI twists change the story only, unless switched on
+- **Problem:** on the laptop's 4B model, `evals/twist_check.py` accepted 3 of 6 new problems and one had wrong answers. It asked for the last index, but both AI solutions returned the first, so they agreed.
+- **Decision:** `TWIST_RULE_CHANGES=false` by default: only the story changes, and the verified original solution must agree. With it on, the writer's own expected outputs must match too. The second solution is written under a neutral function name, because "first_index_desc" hinted at the old rule.
+- **Trade-offs:** less variety until a stronger model has been measured. The bank's own variants already contain verified rule changes. Changes CLAUDE.md 8.1.

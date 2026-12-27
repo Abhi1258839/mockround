@@ -267,6 +267,9 @@ export default function CodingPage() {
               </p>
             )}
             {review.approachSummary && <p className="text-sm text-muted">Your approach: {review.approachSummary}</p>}
+            {!review.placeholder && !review.executed && (
+              <p className="text-sm text-muted">This code was read by the AI, not run, so check its verdict yourself.</p>
+            )}
             {!review.placeholder && (
               <div className="space-y-1 text-sm">
                 <p className="font-medium">Explanation, judged</p>
@@ -288,11 +291,11 @@ export default function CodingPage() {
             {review.traces.length > 0 && (
               <details className="text-sm">
                 <summary className="min-h-11 cursor-pointer py-2 font-medium">
-                  Traced inputs ({review.traces.filter((t) => t.match).length} of {review.traces.length} match)
+                  {review.executed ? "Tests run on your code" : "Inputs traced by the AI"} ({review.traces.filter((t) => t.match).length} of {review.traces.length} {review.executed ? "passed" : "match"})
                 </summary>
                 <ul className="space-y-1 font-mono text-xs">
-                  {review.traces.map((t) => (
-                    <li key={t.input} className={t.match ? "" : "text-error"}>
+                  {review.traces.map((t, k) => (
+                    <li key={k} className={t.match ? "" : "text-error"}>
                       {t.match ? "✓" : "✗"} {t.input} → expected {t.expected}, yours {t.predicted}
                       {t.note && <span className="font-sans text-muted"> · {t.note}</span>}
                     </li>
