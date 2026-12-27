@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     llm_provider: str = "ollama"
     ollama_api_key: str = ""
     ollama_base_url: str = "https://ollama.com"  # or a self-hosted server, e.g. http://localhost:11434
+    # For a model on your own computer (see docs/local-ollama.md). Leave as is for Ollama Cloud.
+    ollama_num_ctx: int = 0  # e.g. 16384; 0 = the server's default
+    ollama_think: str = ""  # e.g. "false" to skip a model's reasoning step for faster replies
+    ollama_json_schema: bool = False  # force the exact JSON shape (helps small models)
     gemini_api_key: str = ""
     # Empty = the provider's default (ollama: gpt-oss:20b / gpt-oss:120b; see app/ai/llm.py).
     llm_model_fast: str = ""  # interviewer chat
@@ -61,6 +65,9 @@ class Settings(BaseSettings):
     # The relative half of the Round 3 score stays hidden until this many other interviews of the
     # same role have been judged; until then Round 3 = the absolute (rubric) score.
     resume_compare_min_interviews: int = 50
+    # Store judged claims for the comparison. Turn off when testing against the live database with a
+    # different model, so test scores and vectors don't mix with real ones.
+    resume_compare_store: bool = True
     resume_compare_neighbours: int = 20
     resume_college_min_peers: int = 5
     # Share of the Round 3 score that comes from the student's college (tier + NIRF rank), set by the

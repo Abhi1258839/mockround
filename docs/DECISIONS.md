@@ -316,6 +316,12 @@ Newest entries at the bottom of each phase.
 - **Alternatives:** OpenAI-compatible `/v1` endpoint (same thing, but the native API lets us set gpt-oss reasoning effort); Groq or OpenRouter free tiers (also rate-limited).
 - **Trade-offs:** Real per-token cost after the starter allowance; gpt-oss output quality on the judge has not been measured yet (Phase 8 evals).
 
+### Local Ollama for testing (27 Dec 2026)
+- **Decision:** The same `OllamaLLM` runs against Ollama on the owner's laptop (`OLLAMA_BASE_URL=http://localhost:11434`, no key) for free, unlimited test runs. Three opt-in settings make a small local model work: `OLLAMA_NUM_CTX` (local Ollama's default context window cuts the judge and resume prompts), `OLLAMA_THINK` (turn a model's reasoning off for speed) and `OLLAMA_JSON_SCHEMA` (send the Pydantic schema as `format`, so the model must return that exact shape). A read timeout is no longer retried, because a slow model would just redo the same work. `RESUME_COMPARE_STORE=false` keeps test scores and vectors out of `resume_claim_records`, since local runs share the live Supabase database. Steps in docs/local-ollama.md.
+- **Why:** The owner wants to test without any API cost. The live deployment is unchanged.
+- **Alternatives:** A separate Supabase project for testing (cleanest data separation, more setup); LM Studio or llama.cpp's OpenAI-compatible servers (would need an OpenAI-style client).
+- **Trade-offs:** A 9B model judges code noticeably worse than the cloud models; local runs test the flow, not the scoring. Test interviews still appear in the owner's own history.
+
 ## Smarter interviewer (27 Dec 2026)
 
 ### Principle: the model points, the server checks and decides

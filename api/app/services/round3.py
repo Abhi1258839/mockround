@@ -19,7 +19,7 @@ from uuid import UUID
 from app.ai import resume_ai as ai
 from app.ai.interviewer import Turn
 from app.ai.llm import LLM, Embedder, LLMError
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.content import get_content
 from app.db.pool import Conn, Database
 from app.schemas import (
@@ -329,7 +329,7 @@ async def judge_claim(db: Database, llm: LLM | None, embedder: Embedder | None, 
     j = ai.heuristic_claim(turns) if llm is None else await ai.judge_claim(llm, claim, turns)
     record = {"project_type": claim.get("type"), "stack": claim.get("stack"), "ownership": claim.get("ownership")}
     embedding: list[float] | None = None
-    if embedder is not None and not d.get("sample") and llm is not None:
+    if embedder is not None and not d.get("sample") and llm is not None and get_settings().resume_compare_store:
         try:
             embedding = (await embedder.embed([ai.embed_text(record)]))[0]
         except LLMError:
@@ -349,7 +349,7 @@ async def judge_claim(db: Database, llm: LLM | None, embedder: Embedder | None, 
             "ai": llm is not None,
         }
         await conn.execute("update public.rounds set details = $1 where id = $2", d, rnd["id"])
-        if not d.get("sample") and llm is not None:
+        if not d.get("sample") and llm is not None and get_settings().resume_compare_store:
             await compare.store_record(
                 conn,
                 session_id,
