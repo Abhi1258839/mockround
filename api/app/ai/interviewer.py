@@ -43,6 +43,7 @@ class ChatOut(BaseModel):
         return v if v in get_args(Intent) else "approach"
 
 
+ASK_COMPLEXITY = "Okay, I follow the idea. What time complexity do you expect from it?"
 # Used only if the model twice repeats itself or talks as if it were the candidate.
 PLAIN_REPLY: dict[str, str] = {
     "question": "Yes, ask me anything about the problem. Which part is unclear?",
@@ -70,7 +71,11 @@ async def solve_reply(
     llm: LLM, problem: dict[str, Any], code: str, language: str, turns: list[Turn], minutes_left: int, hints_used: int
 ) -> str:
     """Respond to the student's latest message while they plan and code."""
-    from app.ai.conversation import ignores_student, introduces_method  # conversation.py imports Turn from here
+    from app.ai.conversation import (
+        ignores_student,
+        introduces_method,
+        objects,
+    )  # conversation.py imports Turn from here
 
     said = [t.text for t in turns if t.speaker == "user"]
     examples = "\n".join(f"{e['input']} -> {e['output']}" for e in problem.get("examples") or [])
@@ -82,26 +87,33 @@ async def solve_reply(
         f"STUDENT'S CURRENT CODE ({language}):\n{code or '(empty)'}\n\n"
         f"TIME COMPLEXITY THEY STATED: {evidence.claimed_time(said) or 'none yet'}\n"
         f"Minutes left: {minutes_left}. Hints used: {hints_used} of 3.\n\n"
-        f"CONVERSATION SO FAR:\n{transcript(turns[-11:-1])}\n\nLATEST MESSAGE: {turns[-1].text}"
+        f"CONVERSATION SO FAR:\n{transcript(turns[-11:-1])}\n\nYOUR LAST LINE: {turns[-2].text}\n\nLATEST MESSAGE: {turns[-1].text}"
     )
     earlier = [t.text for t in turns if t.speaker == "ai"]
     out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.4)
     known = "\n".join([problem["statement"], code, *said])
 
-    def problem_with(say: str) -> str | None:
+    def problem_with(reply: ChatOut) -> str | None:
+        say = reply.say
+        if reply.intent == "approach" and objects(say):
+            return "That objects to their idea. Don't correct them: ask one neutral question, or let them code."
         if ignores_student(say, earlier):
             return "That ignores the latest message: it repeats you or speaks as the student."
         if method := introduces_method(say, known):
             return f"The student never mentioned {method}. Don't suggest or attribute it. Read their message literally."
         return None
 
-    why = problem_with(out.say)
+    why = problem_with(out)
     if why is None:
         return out.say
     log.info("chat reply rejected (%s): %s", why, out.say)
     user += f'\n\nYou were about to say "{out.say}". {why} Write a different reply, as the interviewer, to the latest message.'
     out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.7)
-    return out.say if problem_with(out.say) is None else PLAIN_REPLY[out.intent]
+    if problem_with(out) is None:
+        return out.say
+    if out.intent == "approach" and evidence.claimed_time(said) is None and ASK_COMPLEXITY not in earlier:
+        return ASK_COMPLEXITY
+    return PLAIN_REPLY[out.intent]
 
 
 async def assess_followup(

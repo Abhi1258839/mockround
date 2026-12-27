@@ -60,6 +60,11 @@ async def main() -> None:
     for _ in range(6):
         opening = [Turn(speaker="ai", text=APPROACH_QUESTION), Turn(speaker="user", text=CODING[0])]
         print("AI:  " + await solve_reply(llm, PROBLEM, "", "python", opening, 40, 0))
+    print("\nWRONG APPROACH, 3 TIMES (should question it without giving the answer)")
+    wrong = "the readings go up so i just return the last index, thats O(1)"
+    for _ in range(3):
+        opening = [Turn(speaker="ai", text=APPROACH_QUESTION), Turn(speaker="user", text=wrong)]
+        print("AI:  " + await solve_reply(llm, PROBLEM, "", "python", opening, 40, 0))
     print()
     turns = [Turn(speaker="ai", text=APPROACH_QUESTION)]
     print("CODING CHAT\nAI:  " + APPROACH_QUESTION)

@@ -8,7 +8,7 @@ import pytest
 
 from app.ai import fundamentals as fai
 from app.ai.conversation import AsideOut, ignores_student, introduces_method, may_be_aside, reply_to_aside
-from app.ai.interviewer import PLAIN_REPLY, Turn, solve_reply
+from app.ai.interviewer import ASK_COMPLEXITY, PLAIN_REPLY, Turn, solve_reply
 
 PROBLEM = {"title": "T", "statement": "Find it.", "examples": [{"input": "a", "output": "b"}], "constraints": "n >= 1"}
 
@@ -65,6 +65,18 @@ def test_interviewer_does_not_bring_up_a_method_first() -> None:
     assert introduces_method("Can you just scan linearly instead?", student) == "linear scan"
     assert introduces_method("You plan to sort the array first?", student) == "sorting"
     assert introduces_method("What does the binary search cost, given the array is sorted?", student) is None
+
+
+async def test_a_correct_approach_is_not_argued_with() -> None:
+    turns = chat("Walk me through it.", "the array will be sorted so binary search for the value")
+    bad = {"intent": "approach", "say": "You're assuming it is sorted, but the problem states readings never increase."}
+    good = {"intent": "approach", "say": "Okay, binary search. What does it return if the value isn't there?"}
+    assert await solve_reply(Scripted(bad, good), PROBLEM, "", "python", turns, 40, 0) == good["say"]
+    assert await solve_reply(Scripted(bad, bad), PROBLEM, "", "python", turns, 40, 0) == ASK_COMPLEXITY
+    # Stating the constraints is fine when the student asked about them.
+    fact = {"intent": "question", "say": "The problem says n is at least 1, so no."}
+    asked = chat("Go ahead.", "can the list be empty")
+    assert await solve_reply(Scripted(fact), PROBLEM, "", "python", asked, 40, 0) == fact["say"]
 
 
 def chat(*lines: str) -> list[Turn]:

@@ -61,6 +61,19 @@ def introduces_method(say: str, known: str) -> str | None:
     )
 
 
+# Small models "correct" right answers with facts that support them. An interviewer asks instead.
+_OBJECTS = re.compile(
+    r"\b(?:but|however|though|actually)\b.{0,30}\b(?:problem|statement|constraints?|readings|input|array|list)\b"
+    r"|\byou(?:'re| are) (?:assuming|mixing|confusing|wrong|mistaken|missing)\b"
+    r"|\bthe (?:problem|statement) (?:states|says)\b|\bthat(?:'s| is) (?:wrong|incorrect|not right)\b",
+    re.I,
+)
+
+
+def objects(say: str) -> bool:
+    return bool(_OBJECTS.search(say))
+
+
 def may_be_aside(text: str) -> bool:
     """Cheap filter, so most answers don't cost an extra model call. The model has the final say."""
     t = text.strip()
