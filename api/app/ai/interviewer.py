@@ -115,6 +115,7 @@ async def solve_reply(
         approves,
         ignores_student,
         introduces_method,
+        may_be_aside,
         objects,
     )
     from app.ai.judge_stub import meaningful_lines
@@ -135,8 +136,9 @@ async def solve_reply(
     writing = meaningful_lines(code, (problem.get("starter_code") or {}).get(language, "")) >= 2
     # The server decides the next step until they've been told to code; the model words it.
     step: planning.Step | None = None
-    if not writing and not any(planning.invites_code(line) for line in earlier):
-        step = planning.next_step(problem, earlier, said)
+    if not writing:
+        invited = any(planning.invites_code(line) for line in earlier)
+        step = planning.wait_step(earlier) if invited else planning.next_step(problem, earlier, said)
     must = planning.wants_to_start(latest) or planning.answers_last(problem, earlier, latest)
 
     def with_step() -> str:
@@ -158,7 +160,7 @@ async def solve_reply(
             out = await llm.json(prompt("interviewer_coding.v2"), with_step(), ChatOut, "fast", 0.4)
         else:
             step = None  # a question or small talk before any idea: just answer it
-    if step is not None and not must:
+    if step is not None and not must and not may_be_aside(latest):
         # Answer questions first. The step waits for their next message.
         must = out.intent in ("approach", "progress") or (out.intent == "confused" and "?" not in earlier[-1])
     if not must:
@@ -175,7 +177,7 @@ async def solve_reply(
             fair = re.sub(r"(?i)\byou(?:'re| are) assuming\b", "", say) if verdict == "fails" else say
             if objects(fair):
                 return "Don't correct or lecture them: follow NEXT STEP."
-            if not planning.fits(step, say, problem) or (step.kind != "code" and approves(say)):
+            if not planning.fits(step, say, problem) or (step.kind not in ("code", "wait") and approves(say)):
                 return "That doesn't do NEXT STEP. Do exactly that and nothing else."
         elif not explaining:
             if planning.asks_complexity(say) and (claimed or any(map(planning.asks_complexity, earlier[1:]))):

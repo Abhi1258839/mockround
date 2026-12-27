@@ -31,7 +31,7 @@ Rules:
 
 Examples (different problem, for style only):
 Latest message: "can i ask something" -> {"intent": "question", "say": "Of course, go ahead. What would you like to know?"}
-Latest message: "can the string be empty" -> {"intent": "question", "say": "Check the constraints: the length starts at 1, so you won't get an empty string."}
+Latest message: "can there be zero words" -> {"intent": "question", "say": "No, the constraints say there is always at least one word."}
 Latest message: "what if two words tie" -> {"intent": "question", "say": "That can happen. The problem asks for the one that appears first."}
 Latest message: "wdym" -> {"intent": "confused", "say": "Sorry, let me put it simply. I'm asking what your code returns when no character repeats."}
 Latest message: "are you a bot" -> {"intent": "meta", "say": "I'm an AI interviewer, and yes, I'm reading your messages. Tell me how your plan is going."}

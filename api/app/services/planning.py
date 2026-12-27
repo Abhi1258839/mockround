@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from app.services import evidence
 
-StepKind = Literal["check", "example", "compare", "complexity", "probe", "code"]
+StepKind = Literal["check", "example", "compare", "complexity", "probe", "code", "wait"]
 
 
 @dataclass(frozen=True)
@@ -157,6 +157,20 @@ def next_step(problem: dict[str, Any], earlier: Sequence[str], said: Sequence[st
     return code
 
 
+def wait_step(earlier: Sequence[str]) -> Step:
+    """They've been told to code but haven't written anything. No new questions: let them work."""
+    lines = (
+        "Got it. Go ahead and write the code, I'll wait.",
+        "Okay. Start coding whenever you're ready, and ask me if you get stuck.",
+    )
+    return Step(
+        "wait",
+        "They have already been told to start coding. Respond to their message in one short sentence and leave "
+        "them to code. Don't ask anything.",
+        next((line for line in lines if line not in earlier[-4:]), lines[0]),
+    )
+
+
 def example_step(problem: dict[str, Any], works: bool | None) -> Step:
     given, _ = example_of(problem)
     doubt = "The idea does not work" if works is False else "It isn't clear whether the idea works"
@@ -171,6 +185,8 @@ def fits(step: Step, say: str, problem: dict[str, Any]) -> bool:
     """Does the line do what the step asks, and nothing else?"""
     if step.kind == "code":
         return invites_code(say) and "?" not in say
+    if step.kind == "wait":
+        return "?" not in say and not asks_complexity(say)
     if invites_code(say):
         return False
     if step.kind == "example":

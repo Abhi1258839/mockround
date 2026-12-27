@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 
 _ASIDE = re.compile(
     r"^\W*(?:sorry|wait|hey|hi|hello|bro|sir|mam|ma'am|excuse me|one sec)\b"
+    r"|^\W*(?:can|could|is|are|does|do|will|would|should|what if|what about|why|which) (?!not\b)\w+"  # often typed without "?"
     r"|\b(?:can|could|may|shall) (?:i|we) (?:ask|know|get|have|skip)\b"
     r"|\b(?:can|could|will|would) (?:you|u) (?:please |pls |plz )?(?:repeat|rephrase|explain|clarify|say|tell|give|ask)\b"
     r"|\b(?:repeat|rephrase) (?:the |that |your |this )?(?:question|it|that|again)?"
