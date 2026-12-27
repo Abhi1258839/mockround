@@ -54,7 +54,7 @@ LLM_MAX_CONCURRENCY=1                  # a laptop runs one request at a time any
 LLM_TIMEOUT_SECONDS=300                # a 9B model on a laptop can take a minute or more for the judge
 OLLAMA_NUM_CTX=16384                   # Ollama's default window is too small for the judge and resume prompts
 OLLAMA_THINK=false                     # skip the model's reasoning step: much faster on a laptop
-OLLAMA_JSON_SCHEMA=true                # force the exact JSON shape; helps a small model
+OLLAMA_JSON_SCHEMA=false               # plain JSON scored correctly on qwen3.5:4b; forced shape timed out once
 TWIST_BUDGET_SECONDS=240               # time allowed to make a live twist; after that the verified problem is used
 DAILY_INTERVIEW_LIMIT=100
 

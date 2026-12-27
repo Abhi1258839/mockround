@@ -20,7 +20,7 @@ from app.ai.twist import TwistOutcome, make_twist, served_from_twist
 from app.config import Settings
 from app.db.pool import Conn, Database
 from app.schemas import JudgeReview
-from app.services import scoring
+from app.services import evidence, scoring
 
 log = logging.getLogger("mockround.round1")
 _tasks: set[asyncio.Task[None]] = set()
@@ -187,6 +187,35 @@ async def review_code(
         return review
     approach_text = "\n".join(f"{t.speaker}: {t.text}" for t in approach)
     return await judge_code(llm, problem, code, language, approach_text)
+
+
+def complexity_challenge(p: dict[str, Any], turns: list[Turn], code: str, language: str) -> str | None:
+    """Once per problem: the student claims a fast time complexity but their code has a loop inside a
+    loop. It can still be right (a sliding window is), so this asks and never says it's wrong."""
+    claim = evidence.claimed_time([t.text for t in turns if t.speaker == "user"])
+    rank = evidence.complexity_rank(claim) if claim else None
+    if p.get("complexity_asked") or claim is None or rank is None or rank > 3:
+        return None
+    line = evidence.nested_loop_line(code, language)
+    if line is None:
+        return None
+    return f"You said {claim}. On line {line} there's a loop inside another loop. How do you get {claim} from that?"
+
+
+def check_claimed_complexity(review: JudgeReview, turns: list[Turn]) -> list[str]:
+    """The follow-ups, with one on complexity when what the student claimed before submitting doesn't
+    match what the judge found in the code. It doesn't reveal which one is right."""
+    claim = evidence.claimed_time([t.text for t in turns if t.speaker == "user"])
+    if claim is None or review.placeholder or not review.followups:
+        return review.followups
+    mine, found = evidence.complexity_rank(claim), evidence.complexity_rank(review.efficiency.time)
+    if mine is None or found is None or mine == found:
+        return review.followups
+    q = f"While solving it you told me {claim}. Go through the code you submitted: what is its time complexity, and why?"
+    rest = list(review.followups)
+    same = next((i for i, f in enumerate(rest) if "complexity" in f.lower()), len(rest) - 1)
+    rest.pop(same)
+    return [q, *rest]
 
 
 def explanation_from_state(p: dict[str, Any]) -> float:

@@ -322,3 +322,38 @@ Newest entries at the bottom of each phase.
 - **Alternatives:** A separate Supabase project for testing (cleanest data separation, more setup); LM Studio or llama.cpp's OpenAI-compatible servers (would need an OpenAI-style client).
 - **Trade-offs:** A 9B model judges code noticeably worse than the cloud models; local runs test the flow, not the scoring. Test interviews still appear in the owner's own history.
 
+## Smarter interviewer (27 Dec 2026)
+
+### Principle: the model points, the server checks and decides
+- **Decision:** The model marks key points, copies quotes and words questions. Server code verifies the quotes, does the scoring arithmetic and chooses the next question (`services/skill.py`, `services/evidence.py`; both pure functions, no LLM).
+- **Why:** The owner tests on a local ~9B model. Small models find things well enough but score inconsistently and can be talked into marks. Logic in code behaves the same on every model.
+- **Alternatives:** One larger prompt that decides everything (needs a strong model, can't be unit tested); training our own scorer (no data yet).
+
+### Round 2: scores from verified key points
+- **Decision:** `judge_fundamentals.v2` marks each key point covered / partial / missing with the student's exact words. A covered point counts 1 if at least 75% of the quote's content words are in the answer, 0.5 if not. Score = 60% key points + 40% the judge's overall impression; a verified wrong statement costs 2 on the key-point part; with no verified point the score can't pass 3.
+- **Trade-offs:** The 60/40 split, the 75% and the cap of 3 are judgement calls, not calibrated (section 12.2 will). Scores aren't strictly comparable with Round 2 scores from before this change.
+
+### Round 2: live skill estimate, topic budget and extra topics
+- **Decision:** A probability grid over "levels mastered" (0-4) starts from past scores and this interview's finished topics. When level 1 is at least 90% likely to be passed, the topic opens at level 2 (never the first topic). A miss there brings level 1 back; a pass credits level 1 with the deeper score. The estimate never adds marks by itself. Each topic gets at most an equal share of the time left. If over 2 minutes remain after the planned topics, one more is asked where it reduces the round score's uncertainty most (weight^2 / n(n+1)); a subject's topics are averaged, so it still counts once.
+- **Changes CLAUDE.md 9:** "for each topic start at level 1" now has this exception.
+- **Evidence:** `evals/interviewer_sim.py`, 1,500 simulated students, 15 minutes: average error of the round score 6.6 -> 5.6 with a consistent judge and 7.7 -> 6.7 with a noisy one; for the strongest third 9.7 -> 6.6 and 11.4 -> 7.8. The middle third got slightly worse (5.1 -> 5.4, 5.6 -> 6.0). Simulation only, not real students.
+- **Tried and dropped:** skipping levels in the middle of a topic (no difference).
+
+### Round 2: nudges and memory
+- **Decision:** After a weak answer, one fast call writes a nudge aimed at the first missing key point, or challenges a wrong statement. It is replaced by the scripted nudge if it contains half or more of the missing point's new words, repeats a question or isn't one. Key points missed last time are read from past rounds (no new table) and given to the question writer. Weak topics can return after one interview's rest instead of three. `topic_scores` now weights the newest score at least 25%.
+- **Cost:** one extra fast call per weak answer.
+
+### Round 3: contradictions, answered steps, time planning
+- **Decision:** The same single call per answer also reports later steps already answered and pairs of conflicting statements; the server acts only if the quotes are real. It asks about at most one contradiction per claim. Short, heavily hedged or "we"-only answers are probed even if the model would move on. When the remaining steps don't fit the time, the most telling are kept (your part, skill check, trade-offs, failure, why, scale).
+- **Trade-offs:** Real quotes can still be misread as conflicting, so the question is neutral ("help me put those together").
+
+### Round 1: claimed complexity vs code
+- **Decision:** If the student claims O(n log n) or better and their code has a loop inside a loop, the interviewer asks once how the claim holds. After submitting, if the claim differs from the judge's complexity, one follow-up asks about it without saying which is right. Loops are found by a small scanner; code is never run.
+- **Trade-offs:** Nested loops can be linear (sliding window), so it only asks. Function calls that hide a loop aren't noticed.
+
+### Interviewer answers the student (27 Dec 2026)
+- **Problem:** In the coding chat the prompt only told the model to ask questions, so "can i ask u questions" got another question and "are u automated" got the previous line again. In follow-ups and Rounds 2-3 a student's question was graded as an answer.
+- **Decision:** `interviewer_coding.v2` classifies the latest message (question, confused, meta, help, approach, progress) before writing the reply. It now also sees the examples and constraints. Server code rejects a reply that repeats an earlier line or talks as the candidate, retries once, then uses a plain line for that intent. In follow-ups and Rounds 2-3, a message that looks like a question goes to `interviewer_aside.v1`; if it isn't an answer it is replied to, not graded, and the question stays open.
+- **Trade-offs:** One extra fast call on messages that look like questions. The model can misclassify an answer phrased as a question; the prompt leans towards "answer". The timer keeps running during asides. `evals/chat_check.py` runs real chats through the configured model.
+- **Approach check:** on qwen3.5:4b the interviewer argued with a correct approach about half the time; blocking objections then made it approve wrong ones. So when the student explains an idea, a separate call (`approach_check.v1`) gets the reference solution and applies the student's idea to an example whose answer we know. Code compares the output. Only if the verdict and the example agree does the interviewer accept the idea or doubt it; otherwise it asks the student to trace the example, which is a fair question either way. If their answer matches, the idea is accepted; after two tries they are told to code it. Cost: two extra calls on messages that explain an approach.
+- **Planning steps in code (`services/planning.py`):** abf's chat got stuck: the model asked for the complexity and the same example again and again and never said to start. Now the server reads the conversation and picks the next step: check the idea, trace the example, complexity if not given, one probe of the claim, then "start coding". Each happens at most once, and the student can start at any time. After that it asks nothing more until there is code; it only answers. The model only words the step; a line that does something else is retried, then replaced by a fixed line. The step is worked out from the saved chat, so there is no new state to store. Trade-off: steps are recognised by wording, so an unusual phrasing can be rejected and replaced by the fixed line. The probe is asked if the claim is slower than the best solution, or looks too fast for an idea that visits every element.

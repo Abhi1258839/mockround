@@ -37,18 +37,11 @@ def test_depth_reached_stops_at_first_weak_level() -> None:
     assert round2.depth_reached([5, 9, 9, 9]) == 0
 
 
-def test_decide() -> None:
-    assert round2.decide(8, nudged=False, topic_overtime=False) == "deeper"
-    assert round2.decide(8, nudged=False, topic_overtime=True) == "move_on"
-    assert round2.decide(3, nudged=False, topic_overtime=False) == "nudge"
-    assert round2.decide(3, nudged=True, topic_overtime=False) == "move_on"
-
-
 def test_pick_topics_one_per_subject_favours_weak_and_avoids_recent() -> None:
     content = load_content(ROOT / "content")
     plan = round2.pick_topics(content, "sde-intern", {}, set(), random.Random(1))
     assert [p["subject"] for p in plan] == ["DSA", "OOP", "DBMS", "OS", "CN"]
-    weak = {("DBMS", "Indexing"): 0.0}
+    weak = {("DBMS", "Indexing"): (0.0, 2)}
     recent = {("DBMS", t.topic) for t in content.topics["DBMS"] if t.topic != "Indexing"}
     hits = sum(
         round2.pick_topics(content, "sde-intern", weak, recent, random.Random(i))[2]["topic"] == "Indexing"
@@ -136,8 +129,9 @@ class FakeLLM:
         self.calls.append(schema.__name__)
         if schema is fai.QuestionsOut:
             return schema(levels=[{"question": f"Fresh question level {i + 1}?", "nudge": "Think."} for i in range(4)])
-        if schema is fai.AnswerJudgement:
-            return schema(score=9, covered=["x"], missing=[], note="Good.")
+        if schema is fai.JudgeOut:
+            points = [{"n": i, "status": "covered", "quote": "a good answer"} for i in range(1, 6)]
+            return schema(points=points, score=8, note="Good.")
         if schema is resume_ai.ResumeParseOut:
             return schema(
                 projects=[
@@ -207,7 +201,7 @@ async def run_user(client: httpx.AsyncClient, h: dict[str, str], college: str) -
     s = await talk("end")
     assert s["fundamentals"]["finished"]
     s = (await client.post(f"/sessions/{sid}/next", headers=h, json={})).json()
-    assert s["fundamentals"]["score"] == 90  # only the DSA topic was answered: 9/10 at every level
+    assert s["fundamentals"]["score"] == 90  # only DSA was answered: every key point (10) and impression 8 = 9/10
 
     assert s["resume"]["isSample"] is False and s["resume"]["claims"][0]["name"] == "Study Copilot v2"
     await talk("start")

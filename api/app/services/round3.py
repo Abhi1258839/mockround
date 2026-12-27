@@ -1,7 +1,9 @@
 """Round 3: resume deep-dive (CLAUDE.md 10). Server-driven 7-step ladder on the 3-4 strongest claims.
 
-The interviewer (fast model) decides per answer whether to probe once or climb to the next step, and
-writes the question. When a claim is done, the judge (strong model) scores it in the background on
+The interviewer (fast model) suggests per answer whether to probe once or climb, and writes the question.
+The server has the last word: it checks quotes, probes short, hedged or "we"-only answers, asks about
+contradictions, skips steps the student already answered and, when time is short, asks the steps that
+tell us most. When a claim is done, the judge (strong model) scores it in the background on
 ownership, depth, clarity and honesty (0-100). Round 3 = 50% that absolute score + 50% relative score
 from compare.py, while the relative half is hidden until enough data exists.
 """
@@ -15,6 +17,7 @@ from typing import Any
 from uuid import UUID
 
 from app.ai import resume_ai as ai
+from app.ai.conversation import reply_to_aside
 from app.ai.interviewer import Turn
 from app.ai.llm import LLM, Embedder, LLMError
 from app.config import Settings, get_settings
@@ -28,13 +31,23 @@ from app.schemas import (
     ResumeRoundView,
     TalkRequest,
 )
-from app.services import compare
+from app.services import compare, evidence
 from app.services.errors import SessionError
-from app.services.talk_common import active_round, add_line, chat_lines, check_seq, seconds_since, topic_turns
+from app.services.talk_common import (
+    active_round,
+    add_line,
+    chat_lines,
+    check_seq,
+    save_aside,
+    seconds_since,
+    topic_turns,
+)
 
 log = logging.getLogger(__name__)
 MAX_CLAIMS = 4
-VAGUE_WORDS = 5
+# Which steps say most about the student when there isn't time for all (higher first to keep).
+STEP_VALUE = {1: 6, 6: 5, 3: 4, 5: 3, 2: 2, 4: 1}
+MIN_ANSWER_SECONDS = 20.0
 _tasks: dict[tuple[UUID, int], asyncio.Task[None]] = {}
 
 
@@ -118,6 +131,62 @@ def new_state(doc: dict[str, Any], sample: bool) -> dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------- choosing the next question (pure)
+
+
+def next_step(step: int, covered: set[int], seconds_left: float, seconds_per_answer: float) -> int | None:
+    """The next ladder step, or None when the claim is done. If the remaining steps don't fit in the
+    time left, only the most telling ones are kept, still asked in ladder order."""
+    left = [s for s in range(step + 1, len(ai.LADDER)) if s not in covered]
+    slots = max(1, int(seconds_left / max(seconds_per_answer, MIN_ANSWER_SECONDS)))
+    kept = sorted(left, key=lambda s: -STEP_VALUE[s])[:slots]
+    return min(kept) if kept else None
+
+
+def already_answered(out: ai.LadderOut, step: int, answer: str) -> set[int]:
+    """Later steps the answer already dealt with. The quote must be the student's and say something.
+    The Check step is never skipped: it tests whether a skill is real."""
+    found = set()
+    for c in out.covers:
+        i = ai.LADDER.index(c.step) if c.step in ai.LADDER else -1
+        if step < i < len(ai.LADDER) - 1 and len(evidence.words(c.quote)) >= 4 and evidence.said(c.quote, answer):
+            found.add(i)
+    return found
+
+
+def contradiction(out: ai.LadderOut, claim: dict[str, Any], earlier: list[Turn], answer: str) -> str | None:
+    """A question about two statements that can't both be true, if both were really made."""
+    latest = evidence.exact(out.latest_quote or "", answer)
+    if len(latest.split()) < 3:
+        return None
+    before = out.earlier_quote or ""
+    for t in earlier:
+        q = evidence.exact(before, t.text) if t.speaker == "user" else ""
+        if len(q.split()) >= 3 and not evidence.repeats(q, [latest]):
+            return f'Earlier you said "{q}", and just now "{latest}". Help me put those together: which is right?'
+    q = evidence.exact(before, f"{claim.get('ownership', '')}\n{claim.get('summary', '')}")
+    if len(q.split()) >= 3 and not evidence.repeats(q, [latest]):
+        return f'Your resume says "{q}", and just now you said "{latest}". Help me put those together: which is right?'
+    return None
+
+
+def probe_reason(step: int, s: evidence.Signals) -> tuple[str, str]:
+    """(what the interviewer should press on, the scripted question for it), or two empty strings."""
+    if s.dont_know:
+        return "", ""
+    if step == 1 and s.we_only:
+        return (
+            'They only said "we". Find out what they personally built.',
+            'You said "we" there. Which part did you write yourself?',
+        )
+    if s.vague:
+        return (
+            "The answer is vague. Ask for one concrete detail.",
+            "Can you be more specific? Give me a concrete example.",
+        )
+    return "", ""
+
+
 # ---------------------------------------------------------------- the conversation
 
 
@@ -154,25 +223,50 @@ async def talk(
     move_claim = req.action == "end"
     say = ""
     action = "next"
+    target: int | None = None
+    covered = set(d.get("covered", []))
+    challenged = bool(d.get("challenged"))
     if req.action == "answer":
         claim = d["claims"][i]
         answer = req.text.strip()
-        overtime = seconds_since(d["claim_started"]) > settings.resume_claim_seconds
+        elapsed = seconds_since(d["claim_started"])
+        overtime = elapsed > settings.resume_claim_seconds
         can_probe = not d["probed"] and not overtime
         history = [*turns, Turn(speaker="user", text=answer)]
+        question = next((t.text for t in reversed(turns) if t.speaker == "ai"), claim["name"])
+        aside = await reply_to_aside(llm, question, history)
+        if aside is not None:
+            async with db.service() as conn:
+                sess, rnd = await active_round(conn, session_id, user_id, "resume")
+                await save_aside(conn, sess, rnd, d, f"r{i}", step, answer, aside)
+            return
+        pace = elapsed / sum(1 for t in history if t.speaker == "user")
+        left = min(settings.resume_claim_seconds - elapsed, time_left)
+        planned = target = next_step(step, covered, left, pace)
+        focus, scripted = probe_reason(step, evidence.signals(answer))
         if llm is None:
-            action = "probe" if can_probe and len(answer.split()) <= VAGUE_WORDS else "next"
-            say = "Can you be more specific? Give me a concrete example." if action == "probe" else ""
+            action, say = ("probe", scripted) if can_probe and scripted else ("next", "")
         else:
             try:
-                out = await ai.ladder_reply(llm, claim, step, can_probe, history)
+                out = await ai.ladder_reply(llm, claim, step, planned, can_probe, history, focus)
             except LLMError as e:
                 raise SessionError(503, e.user_message) from e
             action, say = out.action, out.say
-        if action == "next" and (step + 1 >= len(ai.LADDER) or overtime):
+            covered |= already_answered(out, step, answer)
+            target = next_step(step, covered, left, pace)
+            clash = contradiction(out, claim, turns, answer) if can_probe and not challenged else None
+            if clash:
+                action, say, challenged = "probe", clash, True
+            elif can_probe and scripted and action == "next":
+                action, say = "probe", scripted
+            elif action == "probe" and not can_probe:
+                action, say = "next", ""  # it wrote a probe, which isn't the next step's question
+            elif action == "next" and target != planned:
+                say = ""
+        if action == "next" and (target is None or overtime):
             move_claim = True
-        elif action == "next" and llm is None:
-            say = ai.template_question(claim, step + 1, d["skills"])
+        elif action == "next" and target is not None and not say:
+            say = f"Okay. {ai.template_question(claim, target, d['skills'])}"
 
     async with db.service() as conn:
         sess, rnd = await active_round(conn, session_id, user_id, "resume")
@@ -193,6 +287,7 @@ async def talk(
                 nxt = i + 1
                 if req.action != "end" and time_left > 45 and nxt < len(d["claims"]):
                     d.update(current=nxt, step=0, probed=False, claim_started=datetime.now(UTC).isoformat())
+                    d.update(covered=[], challenged=False)
                     say = f"Okay. Let's talk about something else. {ai.template_question(d['claims'][nxt], 0, d['skills'])}"
                 else:
                     d["finished"] = True
@@ -201,10 +296,13 @@ async def talk(
                         if req.action == "end" or time_left <= 45
                         else ("That's all I wanted to ask. Thank you, that's the end of this round.")
                     )
-            elif action == "probe":
-                d["probed"] = True
             else:
-                d["step"], d["probed"] = step + 1, False
+                d["covered"], d["challenged"] = sorted(covered), challenged
+                if action == "probe":
+                    d["probed"] = True
+                else:
+                    assert target is not None
+                    d["step"], d["probed"] = target, False
         await add_line(conn, rnd["id"], "ai", say, f"r{d['current']}", d["step"], started)
         d["seq"] = d.get("seq", 0) + 1
         await conn.execute("update public.rounds set details = $1 where id = $2", d, rnd["id"])

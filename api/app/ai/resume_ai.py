@@ -6,9 +6,10 @@ import json
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.ai.interviewer import Turn, transcript
+from app.ai.lenient import valid_items
 from app.ai.llm import LLM, prompt
 
 LADDER = ["What", "Your part", "Why", "Trade-offs", "Scale", "Failure", "Check"]
@@ -82,9 +83,22 @@ async def parse_resume(llm: LLM, text: str) -> dict[str, Any]:
 # ---------------------------------------------------------------- interviewer
 
 
+class Covered(BaseModel):
+    step: str
+    quote: str = ""
+
+
 class LadderOut(BaseModel):
     action: Literal["probe", "next"] = "next"
     say: str = Field(min_length=3, max_length=600)
+    covers: list[Covered] = []
+    earlier_quote: str | None = ""
+    latest_quote: str | None = ""
+
+    @field_validator("covers", mode="before")
+    @classmethod
+    def _drop_malformed(cls, v: Any) -> Any:
+        return valid_items(v, Covered)
 
 
 def claim_brief(claim: dict[str, Any]) -> str:
@@ -111,16 +125,17 @@ def template_question(claim: dict[str, Any], step: int, skills: list[str]) -> st
     ][step]
 
 
-async def ladder_reply(llm: LLM, claim: dict[str, Any], step: int, can_probe: bool, turns: list[Turn]) -> LadderOut:
-    nxt = LADDER[step + 1] if step + 1 < len(LADDER) else "none (this is the last step)"
+async def ladder_reply(
+    llm: LLM, claim: dict[str, Any], step: int, next_step: int | None, can_probe: bool, turns: list[Turn], focus: str
+) -> LadderOut:
+    nxt = LADDER[next_step] if next_step is not None else "none (this is the last step)"
     user = (
         f"{claim_brief(claim)}\n\nCURRENT STEP: {LADDER[step]}\nNEXT STEP: {nxt}\n"
-        f"PROBING ALLOWED: {'yes' if can_probe else 'no'}\n\nEXCHANGE ON THIS CLAIM:\n{transcript(turns)}"
+        f"PROBING ALLOWED: {'yes' if can_probe else 'no'}\n"
+        + (f"FOCUS: {focus}\n" if focus and can_probe else "")
+        + f"\nEXCHANGE ON THIS CLAIM:\n{transcript(turns)}"
     )
-    out = await llm.json(prompt("interviewer_resume.v1"), user, LadderOut, "fast", 0.5)
-    if not can_probe:
-        out.action = "next"
-    return out
+    return await llm.json(prompt("interviewer_resume.v2"), user, LadderOut, "fast", 0.5)
 
 
 # ---------------------------------------------------------------- judge
