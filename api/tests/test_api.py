@@ -123,6 +123,10 @@ async def test_full_interview_flow(client: httpx.AsyncClient, new_user: Any) -> 
     s = await talk("answer", long)  # level 4 answered well: next subject
     f = s["fundamentals"]
     assert f["current"] == 1 and f["topics"][0]["status"] == "done" and f["topics"][0]["depthReached"] == 4
+    assert f["level"] == 2  # a full first topic earns skipping the definition question
+    await talk("answer", "no idea")
+    s = await talk("answer", "still no idea")  # missed it: the skipped level 1 is asked after all
+    assert s["fundamentals"]["current"] == 1 and s["fundamentals"]["level"] == 1
     s = await talk("answer", "no idea")  # weak: one nudge
     assert s["fundamentals"]["current"] == 1 and s["fundamentals"]["chat"][-1]["speaker"] == "ai"
     s = await talk("answer", "still no idea")  # weak again: move on
@@ -131,8 +135,8 @@ async def test_full_interview_flow(client: httpx.AsyncClient, new_user: Any) -> 
     assert s["fundamentals"]["current"] == 3 and s["fundamentals"]["topics"][2]["skipped"]
 
     s = (await client.post(f"/sessions/{sid}/next", headers=h, json={})).json()
-    # DSA 70 (all four levels at 7/10), OOP 4.3 (3/10 at level 1), DBMS skipped 0. Weights 30, 20, 20.
-    assert s["currentRound"] == "resume" and s["fundamentals"]["score"] == round((70 * 30 + 4.3 * 20) / 70)
+    # DSA 70 (all four levels at 7/10), OOP 10.7 (3/10 at levels 1 and 2), DBMS skipped 0. Weights 30, 20, 20.
+    assert s["currentRound"] == "resume" and s["fundamentals"]["score"] == round((70 * 30 + 10.7 * 20) / 70)
     assert s["resume"]["isSample"] is True and len(s["resume"]["claims"]) == 3
 
     # Round 3: the 7-step ladder on the first claim, then the timer ends the round.

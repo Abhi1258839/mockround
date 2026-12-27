@@ -6,7 +6,7 @@ export function TopicTabs({ subjects, current, done }: { subjects: string[]; cur
       <li className="text-muted">Topics:</li>
       {subjects.map((s, i) => (
         <li
-          key={s}
+          key={i}
           aria-current={i === current ? "step" : undefined}
           className={`flex items-center gap-1 rounded-full px-3 py-1 ${
             i === current ? "bg-accent text-white" : done[i] ? "bg-success-soft text-success" : "bg-bg text-muted"

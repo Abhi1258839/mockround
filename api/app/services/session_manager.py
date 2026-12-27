@@ -334,6 +334,7 @@ async def submit_code(
             raise SessionError(409, "This problem has already been submitted.")
         p = d["problems"][req.problem_index]
         p["approach_given"] = approach_given
+        review.followups = round1.check_claimed_complexity(review, approach)
         p["followups"] = review.followups[: scoring.FOLLOWUPS_PER_PROBLEM]
         p["fu_index"], p["fu_probes"], p["fu_done"] = 0, 0, not p["followups"]
         # Live judge: the approach is graded by the judge now; each follow-up answer is judged as it comes.
@@ -392,6 +393,7 @@ async def chat(
     ai_lines: list[str] = []
     action = "probe"
     assessment: interviewer.AssessOut | None = None
+    asked_complexity = False
     try:
         if stage == "solve":
             if not turns:
@@ -400,6 +402,9 @@ async def chat(
             history = [*history, interviewer.Turn(speaker="user", text=req.text)]
             if user_turns >= settings.max_chat_turns_per_problem:
                 reply = interviewer.SOLVE_LAST
+            elif challenge := round1.complexity_challenge(p, history, req.code, req.language):
+                reply = challenge
+                asked_complexity = True
             elif llm is None:
                 reply = (interviewer.SOLVE_LINES + [interviewer.SOLVE_LAST])[
                     min(user_turns, len(interviewer.SOLVE_LINES))
@@ -453,6 +458,7 @@ async def chat(
             p.setdefault("fu_assess", [None] * len(p["followups"]))[p["fu_index"]] = result.model_dump()
         if stage == "solve":
             p["approach_given"] = True
+            p["complexity_asked"] = p.get("complexity_asked", False) or asked_complexity
         elif action == "probe" and p.get("fu_probes", 0) < 1:
             p["fu_probes"] = p.get("fu_probes", 0) + 1
         else:
@@ -647,11 +653,14 @@ async def _close_round(
 
 
 async def _update_topic_scores(conn: Conn, user_id: UUID, results: list[FundamentalsTopicResult]) -> None:
+    """A running average that leans on recent interviews: the new score counts for at least a quarter,
+    so a topic stops being a weak spot soon after the student fixes it."""
     for r in results:
         await conn.execute(
             "insert into public.topic_scores (user_id, subject, topic, attempts, avg_score) values ($1,$2,$3,1,$4) "
             "on conflict (user_id, subject, topic) do update set "
-            "avg_score = (topic_scores.avg_score * topic_scores.attempts + excluded.avg_score) / (topic_scores.attempts + 1), "
+            "avg_score = (topic_scores.avg_score * least(topic_scores.attempts, 3) + excluded.avg_score) "
+            "/ (least(topic_scores.attempts, 3) + 1), "
             "attempts = topic_scores.attempts + 1",
             user_id,
             r.subject,

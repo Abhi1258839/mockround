@@ -93,14 +93,16 @@ def topic_score(result: FundamentalsTopicResult) -> float:
 
 
 def fundamentals_score(results: Sequence[FundamentalsTopicResult], weights: Mapping[str, float]) -> int:
-    """Round 2 = average of topic scores, weighted by the role's subject weights (CLAUDE.md 9).
+    """Round 2 = average of subject scores, weighted by the role's subject weights (CLAUDE.md 9). A
+    subject with more than one topic counts once, with the average of its topics.
     Weights are renormalised over the subjects actually covered."""
-    if not results:
-        return 0
-    total_w = sum(weights.get(r.subject, 1.0) for r in results)
+    by_subject: dict[str, list[float]] = {}
+    for r in results:
+        by_subject.setdefault(r.subject, []).append(topic_score(r))
+    total_w = sum(weights.get(s, 1.0) for s in by_subject)
     if not total_w:
         return 0
-    return round(sum(topic_score(r) * weights.get(r.subject, 1.0) for r in results) / total_w)
+    return round(sum(sum(t) / len(t) * weights.get(s, 1.0) for s, t in by_subject.items()) / total_w)
 
 
 def resume_score(answered: int) -> int:
