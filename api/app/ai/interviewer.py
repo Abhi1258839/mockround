@@ -11,7 +11,7 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, Field, field_validator
 
 from app.ai.llm import LLM, LLMError, prompt
-from app.services import evidence
+from app.services import evidence, planning
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +50,7 @@ PLAIN_REPLY: dict[str, str] = {
     "confused": "Sorry, that wasn't clear. Forget my last line: tell me which part of the problem you're on now.",
     "meta": "I'm an AI interviewer, and I am reading your messages. Let's go back to the problem: where are you with it?",
     "help": "I can't give you the solution, but the hint button can help. What have you tried so far?",
-    "approach": "Okay. Can you walk me through that idea on the first example?",
+    "approach": "Okay, got it. Carry on, and tell me if your plan changes.",
     "progress": "Okay. Tell me when you're ready to submit.",
 }
 
@@ -113,12 +113,11 @@ async def solve_reply(
     """Respond to the student's latest message while they plan and code."""
     from app.ai.conversation import (  # conversation.py imports Turn from here
         approves,
-        asks_example,
-        gives_output,
         ignores_student,
         introduces_method,
         objects,
     )
+    from app.ai.judge_stub import meaningful_lines
 
     said = [t.text for t in turns if t.speaker == "user"]
     examples = "\n".join(f"{e['input']} -> {e['output']}" for e in problem.get("examples") or [])
@@ -132,59 +131,59 @@ async def solve_reply(
         f"CONVERSATION SO FAR:\n{transcript(turns[-11:-1])}\n\nYOUR LAST LINE: {turns[-2].text}\n\nLATEST MESSAGE: {turns[-1].text}"
     )
     earlier = [t.text for t in turns if t.speaker == "ai"]
-    out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.4)
-    fallback = PLAIN_REPLY[out.intent]
-    first = (problem.get("examples") or [{"input": "a small input of your own", "output": ""}])[0]
-    asked = sum(asks_example(line, first["input"]) for line in earlier)
-    # They were asked what their idea returns on the example, and this is their answer.
-    traced = asked > 0 and asks_example(earlier[-1], first["input"]) and out.intent in ("approach", "progress")
-    # Their first long message answers "walk me through your approach", even if it sounds confused.
-    opening = len(said) == 1 and len(said[0].split()) >= 8 and "?" not in said[0] and out.intent != "help"
-    checked = out.intent == "approach" or traced or opening
-    may_code = False
-    if checked:
-        # The first call only told us what kind of message it is. Now find out whether the idea works,
-        # and write the reply knowing that.
-        verdict = await check_approach(llm, problem, said)
-        if traced and verdict == "unsure" and gives_output(turns[-1].text, first["output"]):
-            verdict = "works"
-        may_code = verdict == "works"
-        if verdict == "works" and evidence.claimed_time(said) is None:
-            advice = "The idea works. Acknowledge it neutrally and ask what time complexity it gives."
-            fallback = "Okay, I follow the idea. What time complexity do you expect from it?"
-        elif verdict == "works":
-            advice = "The idea works and they gave a complexity. Acknowledge it neutrally and let them code."
-            fallback = "Okay, that's clear. Go ahead and code it."
-        elif asked >= 2:
-            # Two tries are enough. A real interviewer lets the code show it.
-            may_code = True
-            advice = "Don't say whether the idea works. Tell them to code it and try the first example on their code."
-            fallback = "Alright, code it up, and check the first example against your code as you go."
-        elif traced:
-            advice = (
-                "Don't say whether the idea works and don't tell them to code. They just worked through the first "
-                "example. Ask them to compare what they got with the output shown in the problem."
-            )
-            fallback = "How does that compare with the output the problem shows for that example?"
+    latest = said[-1]
+    writing = meaningful_lines(code, (problem.get("starter_code") or {}).get(language, "")) >= 2
+    # The server decides the next step until they've been told to code; the model words it.
+    step: planning.Step | None = None
+    if not writing and not any(planning.invites_code(line) for line in earlier):
+        step = planning.next_step(problem, earlier, said)
+    must = planning.wants_to_start(latest) or planning.answers_last(problem, earlier, latest)
+
+    def with_step() -> str:
+        return user if step is None or step.kind == "check" else f"{user}\n\nNEXT STEP (secret): {step.advice}"
+
+    out = await llm.json(prompt("interviewer_coding.v2"), with_step(), ChatOut, "fast", 0.4)
+    verdict: Verdict = "unsure"
+    if step is not None and step.kind == "check":
+        # Their first long message answers "walk me through your approach", even if it sounds confused.
+        opening = len(said) == 1 and len(latest.split()) >= 8 and "?" not in latest and out.intent != "help"
+        if out.intent == "approach" or opening:
+            must = True
+            if problem.get("examples"):
+                verdict = await check_approach(llm, problem, said)
+            if verdict == "works" or not problem.get("examples"):
+                step = planning.next_step(problem, earlier, said, checked=True)
+            else:
+                step = planning.example_step(problem, False if verdict == "fails" else None)
+            out = await llm.json(prompt("interviewer_coding.v2"), with_step(), ChatOut, "fast", 0.4)
         else:
-            doubt = "The idea does not work" if verdict == "fails" else "It isn't clear whether the idea works"
-            advice = (
-                f"{doubt}. Don't say so and don't tell them to code. Ask what their idea returns, step by step, "
-                f"for the input {first['input']}."
-            )
-            fallback = (
-                f"Let's test that on the first example: {first['input']}. What does your idea return, step by step?"
-            )
-        user += f"\n\nCHECK OF THEIR IDEA (secret): {advice}"
-        out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.4)
+            step = None  # a question or small talk before any idea: just answer it
+    if step is not None and not must:
+        # Answer questions first. The step waits for their next message.
+        must = out.intent in ("approach", "progress") or (out.intent == "confused" and "?" not in earlier[-1])
+    if not must:
+        step = None
+    fallback = step.fallback if step else PLAIN_REPLY[out.intent]
+    explaining = step is None and out.intent == "confused"  # may put the open question another way
     known = "\n".join([problem["statement"], code, *said])
+    claimed = evidence.claimed_time(said) is not None
+    example = planning.example_of(problem)[0]
 
     def problem_with(say: str) -> str | None:
-        # Naming their assumption is a fair way to question an idea that fails.
-        if checked and objects(re.sub(r"(?i)\byou(?:'re| are) assuming\b", "", say) if verdict == "fails" else say):
-            return "Don't correct or lecture them: follow CHECK OF THEIR IDEA."
-        if checked and not may_code and ("?" not in say or approves(say)):
-            return "They shouldn't code yet: follow CHECK OF THEIR IDEA and ask the question."
+        if step is not None:
+            # Naming their assumption is a fair way to question an idea that fails.
+            fair = re.sub(r"(?i)\byou(?:'re| are) assuming\b", "", say) if verdict == "fails" else say
+            if objects(fair):
+                return "Don't correct or lecture them: follow NEXT STEP."
+            if not planning.fits(step, say, problem) or (step.kind != "code" and approves(say)):
+                return "That doesn't do NEXT STEP. Do exactly that and nothing else."
+        elif not explaining:
+            if planning.asks_complexity(say) and (claimed or any(map(planning.asks_complexity, earlier[1:]))):
+                return "You already asked about time complexity. Don't ask again."
+            if planning.asks_example(say, example) and any(planning.asks_example(e, example) for e in earlier[1:]):
+                return "You already asked about the example. Don't ask again."
+        if not writing and planning.claims_code_exists(say):
+            return "They haven't written any code yet. Talk about their idea, not their code."
         if ignores_student(say, earlier):
             return "That ignores the latest message: it repeats you or speaks as the student."
         if method := introduces_method(say, known):
@@ -195,8 +194,8 @@ async def solve_reply(
     if why is None:
         return out.say
     log.info("chat reply rejected (%s): %s", why, out.say)
-    user += f'\n\nYou were about to say "{out.say}". {why} Write a different reply, as the interviewer, to the latest message.'
-    out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.7)
+    retry = f'{with_step()}\n\nYou were about to say "{out.say}". {why} Write a different reply, as the interviewer, to the latest message.'
+    out = await llm.json(prompt("interviewer_coding.v2"), retry, ChatOut, "fast", 0.7)
     why = problem_with(out.say)
     if why is None:
         return out.say

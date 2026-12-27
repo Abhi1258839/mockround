@@ -152,7 +152,7 @@ def repeats(line: str, earlier: Sequence[str]) -> bool:
 
 # ---------------------------------------------------------------- Round 1: claimed complexity vs code
 
-_BIG_O = re.compile(r"\bO\s*\(((?:[^()]|\([^()]*\))*)\)", re.I)
+_BIG_O = re.compile(r"(?<![\w.])[O0]\s*\(((?:[^()]|\([^()]*\))*)\)", re.I)
 _RANKS = ["1", "logn", "n", "nlogn", "n^2", "n^3", "2^n"]
 _LINEAR_SUMS = {"n+m", "m+n", "v+e", "e+v", "n+k", "k+n", "2n", "m"}
 _PRODUCTS = {"n*n", "n*m", "m*n", "nm", "mn", "nk", "n*k", "k*n", "r*c", "rows*cols"}
@@ -181,7 +181,7 @@ def claimed_time(texts: Sequence[str]) -> str | None:
                 r"(?:space|memory)(?: complexity)?(?: is| of| would be| will be|:)?\s*$", text[: m.start()], re.I
             )
             if not after and not before and complexity_rank(m.group(0)) is not None:
-                found = m.group(0)
+                found = "O" + m.group(0)[1:]  # "0(n)" and "o(n)" are common typing
     return found
 
 

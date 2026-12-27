@@ -338,7 +338,7 @@ async def test_round_one_live_end_to_end(app_client: Any, new_user: Any) -> None
             CheckOut: checker_agreeing,
             JudgeOut: lambda u: judge_out(),
             ApproachOut: lambda u: {"idea": "map", "example_result": "?", "verdict": "unclear"},
-            ChatOut: lambda u: {"intent": "approach", "say": "Why that?"},
+            ChatOut: lambda u: {"intent": "approach", "say": "What does that return on the first example?"},
             AssessOut: [
                 {"score": 4, "verdict": "partial", "note": "vague", "say": "Which index wins?", "action": "probe"},
                 {"score": 8, "verdict": "correct", "note": "good", "say": "Okay.", "action": "next"},
@@ -365,7 +365,7 @@ async def test_round_one_live_end_to_end(app_client: Any, new_user: Any) -> None
         r = await client.post(
             f"/sessions/{sid}/chat", json={"problemIndex": 0, "text": "Hash map of seen values."}, headers=headers
         )
-        assert r.json()["reply"] == "Why that?"
+        assert r.json()["reply"] == "What does that return on the first example?"
 
         code = "def f(a, t):\n    seen = {}\n    for i, x in enumerate(a):\n        if t - x in seen:\n            return [seen[t - x], i]\n        seen[x] = i\n"
         r = await client.post(

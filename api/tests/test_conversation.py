@@ -7,16 +7,10 @@ from typing import Any
 import pytest
 
 from app.ai import fundamentals as fai
-from app.ai.conversation import (
-    AsideOut,
-    asks_example,
-    gives_output,
-    ignores_student,
-    introduces_method,
-    may_be_aside,
-    reply_to_aside,
-)
-from app.ai.interviewer import PLAIN_REPLY, Turn, check_approach, solve_reply
+from app.ai.conversation import AsideOut, ignores_student, introduces_method, may_be_aside, reply_to_aside
+from app.ai.interviewer import PLAIN_REPLY, ChatOut, Turn, check_approach, solve_reply
+from app.services import planning
+from app.services.planning import asks_example, gives_output
 
 PROBLEM = {"title": "T", "statement": "Find it.", "examples": [{"input": "a", "output": "b"}], "constraints": "n >= 1"}
 
@@ -187,24 +181,104 @@ def test_reading_the_students_answer_to_the_example() -> None:
 
 
 async def test_answering_the_example_moves_the_chat_on() -> None:
-    unsure = {"idea": "x", "example_result": "?", "verdict": "unclear"}
     ask = "What does your idea return on the first example?"
     say = {"intent": "approach", "say": "Okay, b. What time complexity does that give?"}
-    llm = Scripted(APPROACH, unsure, say)
+    llm = Scripted(say)  # one call: the idea isn't checked again
     turns = chat("Walk me through it.", "binary search", ask, "it returns b")
     assert await solve_reply(llm, PROBLEM, "", "python", turns, 40, 0) == say["say"]
-    assert "ask what time complexity" in llm.prompts[2]
-    wrong = Scripted(APPROACH, unsure, {"intent": "approach", "say": "Does that match the output shown?"})
-    await solve_reply(wrong, PROBLEM, "", "python", chat("Hi.", "scan", ask, "it returns c"), 40, 0)
-    assert "compare what they got" in wrong.prompts[2]
+    assert "ask what time complexity" in llm.prompts[0]
+    wrong = Scripted({"intent": "approach", "say": "Does that match the output shown?"})
+    await solve_reply(wrong, PROBLEM, "", "python", chat("Hi.", "scan", ask, "it returns 5"), 40, 0)
+    assert "compare what they got" in wrong.prompts[0]
 
 
-async def test_it_does_not_nag_about_the_example() -> None:
-    ask, again = "What does it return on the example?", "Which output does the example give you, step by step?"
-    code_it = {"intent": "approach", "say": "Alright, go ahead and code it, then try the example."}
-    llm = Scripted(APPROACH, FAILS, code_it)
-    turns = chat("Hi.", "last index", ask, "c", again, "still c")
-    assert await solve_reply(llm, PROBLEM, "", "python", turns, 40, 0) == code_it["say"]
+BOOKS = {
+    "title": "Count the copies",
+    "statement": "Given a sorted list a of book ids, return how many times x appears.",
+    "examples": [{"input": "a = [1, 3, 3, 3, 8], x = 3", "output": "3"}],
+    "constraints": "1 <= n",
+    "optimal_time": "O(log n)",
+}
+
+
+class Stubborn:
+    """Behaves like the small model did: whatever happens, it asks the same two things."""
+
+    def __init__(self, intent: str = "progress") -> None:
+        self.intent, self.n = intent, 0
+
+    async def json(self, system: str, user: str, schema: type[Any], tier: str, temperature: float = 0.2) -> Any:
+        if schema is not ChatOut:
+            return schema(idea="map", example_result="?", verdict="unclear")
+        self.n += 1
+        lines = [
+            "What time complexity does your current code achieve?",
+            "What does your code return for a = [1,3,3,3,8]?",
+        ]
+        return schema(intent=self.intent, say=lines[self.n % 2])
+
+
+@pytest.mark.parametrize("intent", ["progress", "approach", "confused"])
+async def test_the_reported_loop_cannot_happen(intent: str) -> None:
+    turns = chat("Before you code, walk me through your approach. What time complexity do you expect?")
+    replies: list[str] = []
+    for text in (
+        "use a hashmap or a array to store the number of books with the id then search for that id and return it , "
+        "complexity is 0(logn) i think cause we have to iterate",
+        "3",
+        "o(n)",
+        "yes",
+    ):
+        turns.append(Turn(speaker="user", text=text))
+        reply = await solve_reply(Stubborn(intent), BOOKS, "", "cpp", turns, 40, 0)
+        turns.append(Turn(speaker="ai", text=reply))
+        replies.append(reply)
+    assert "first example" in replies[0]
+    assert "You said O(logn). How many elements" in replies[1]
+    assert planning.invites_code(replies[2])
+    assert sum(asks_example(r, BOOKS["examples"][0]["input"]) for r in replies) == 1  # type: ignore[index]
+    assert not any(planning.asks_complexity(r) or planning.claims_code_exists(r) for r in replies)
+
+
+def test_planning_steps() -> None:
+    def step(*lines: str, checked: bool = False, best: str = "O(log n)") -> str:
+        t = chat("Hi.", *lines)
+        ai, said = ([x.text for x in t if x.speaker == w] for w in ("ai", "user"))
+        return planning.next_step({**BOOKS, "optimal_time": best}, ai, said, checked).kind
+
+    ask = "What does it return for a = [1, 3, 3, 3, 8]?"
+    assert step("count them") == "check"
+    assert step("count them", checked=True) == "complexity"
+    assert step("binary search twice, O(log n)", checked=True) == "code"
+    assert step("count one by one, o(n)", checked=True) == "probe"
+    assert step("count one by one, o(n)", checked=True, best="O(n)") == "code"
+    assert step("count, o(n)", ask, "3", "Can you do better?", "no") == "code"
+    assert step("count", ask, "4") == "compare"
+    assert step("count", ask, "4", "How does that compare with the output shown?", "oh its 3") == "complexity"
+    assert step("count", ask, "3", "What time complexity is it?", "idk") == "code"
+    assert step("yes do i start") == "code"
+
+
+def test_reading_the_plan() -> None:
+    assert planning.wants_to_start("ok i am coding it now") and planning.wants_to_start("can i start")
+    assert not planning.wants_to_start("i havent written the code")
+    assert planning.invites_code("Yes, go ahead and write your solution.")
+    assert not planning.invites_code("Of course, go ahead. What would you like to know?")
+    assert planning.claims_code_exists("What does your code return?")
+    assert not planning.claims_code_exists("Go ahead and write your code.")
+
+
+async def test_a_question_is_answered_before_the_next_step() -> None:
+    fact = {"intent": "question", "say": "Yes, the list is sorted."}
+    turns = chat("Hi.", "count", "What does it return for a = [1, 3, 3, 3, 8]?", "is it sorted")
+    assert await solve_reply(Scripted(fact), BOOKS, "", "python", turns, 40, 0) == fact["say"]
+
+
+async def test_after_planning_it_does_not_go_back_to_settled_questions() -> None:
+    turns = chat("Hi.", "count, o(n)", "Okay, go ahead and code it.", "yes")
+    nag = {"intent": "progress", "say": "What time complexity does your idea have?"}
+    got = await solve_reply(Scripted(nag, nag), BOOKS, "", "python", turns, 40, 0)
+    assert got == PLAIN_REPLY["progress"]
 
 
 async def test_the_opening_explanation_is_always_checked() -> None:

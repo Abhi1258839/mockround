@@ -90,23 +90,6 @@ def approves(say: str) -> bool:
     return bool(_APPROVES.search(say))
 
 
-def asks_example(say: str, example_input: str) -> bool:
-    """Did this line ask the student to work through the example?"""
-
-    def squash(s: str) -> str:
-        return re.sub(r"\s+", "", s).lower()
-
-    lists = [squash(x) for x in re.findall(r"\[.*?\]", example_input)] or [squash(example_input)]
-    return "?" in say and ("example" in say.lower() or any(x in squash(say) for x in lists))
-
-
-def gives_output(text: str, output: str) -> bool:
-    """Does the message contain the example's output? "O(1)" and "-1" are not "1"."""
-    text = re.sub(r"\bO\s*\(.*?\)", " ", text, flags=re.I).lower()
-    spaced = r"\s*".join(re.escape(c) for c in re.sub(r"\s+", "", output).lower())
-    return bool(spaced) and re.search(rf"(?<![\w.\-]){spaced}(?![\w]|\.\d)", text) is not None
-
-
 def may_be_aside(text: str) -> bool:
     """Cheap filter, so most answers don't cost an extra model call. The model has the final say."""
     t = text.strip()
