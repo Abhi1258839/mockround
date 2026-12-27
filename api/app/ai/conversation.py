@@ -33,6 +33,34 @@ _AS_CANDIDATE = re.compile(
 )
 
 
+# Methods the interviewer must not bring up first: it would give the idea away, or push a worse one.
+_METHODS = {
+    "linear scan": r"\blinear(?:ly)?\b.{0,12}\b(?:scan|search|pass)|\b(?:scan|search|loop|iterate)\w*\b.{0,20}\blinearly\b",
+    "binary search": r"\bbinary[- ]search",
+    "sorting": r"\bsort(?:s|ing)?\b",
+    "hashing": r"\bhash|\bdictionary\b|\bhash ?map\b",
+    "two pointers": r"\btwo[- ]pointers?\b",
+    "sliding window": r"\bsliding[- ]window",
+    "dynamic programming": r"\bdynamic programming\b|\bdp\b|\bmemoi[sz]",
+    "recursion": r"\brecurs",
+    "heap": r"\bheap|\bpriority queue",
+    "stack": r"\bstack\b",
+    "queue": r"\bqueue\b",
+    "bfs": r"\bbfs\b|\bbreadth[- ]first",
+    "dfs": r"\bdfs\b|\bdepth[- ]first",
+    "greedy": r"\bgreedy\b|\bgreedily\b",
+    "prefix sums": r"\bprefix[- ]sums?\b",
+    "backtracking": r"\bbacktrack",
+}
+
+
+def introduces_method(say: str, known: str) -> str | None:
+    """A method named in the line that neither the student nor the problem has mentioned."""
+    return next(
+        (m for m, pat in _METHODS.items() if re.search(pat, say, re.I) and not re.search(pat, known, re.I)), None
+    )
+
+
 def may_be_aside(text: str) -> bool:
     """Cheap filter, so most answers don't cost an extra model call. The model has the final say."""
     t = text.strip()

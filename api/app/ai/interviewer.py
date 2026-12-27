@@ -70,7 +70,7 @@ async def solve_reply(
     llm: LLM, problem: dict[str, Any], code: str, language: str, turns: list[Turn], minutes_left: int, hints_used: int
 ) -> str:
     """Respond to the student's latest message while they plan and code."""
-    from app.ai.conversation import ignores_student  # conversation.py imports Turn from here
+    from app.ai.conversation import ignores_student, introduces_method  # conversation.py imports Turn from here
 
     said = [t.text for t in turns if t.speaker == "user"]
     examples = "\n".join(f"{e['input']} -> {e['output']}" for e in problem.get("examples") or [])
@@ -86,15 +86,22 @@ async def solve_reply(
     )
     earlier = [t.text for t in turns if t.speaker == "ai"]
     out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.4)
-    if not ignores_student(out.say, earlier):
+    known = "\n".join([problem["statement"], code, *said])
+
+    def problem_with(say: str) -> str | None:
+        if ignores_student(say, earlier):
+            return "That ignores the latest message: it repeats you or speaks as the student."
+        if method := introduces_method(say, known):
+            return f"The student never mentioned {method}. Don't suggest or attribute it. Read their message literally."
+        return None
+
+    why = problem_with(out.say)
+    if why is None:
         return out.say
-    log.info("chat reply rejected: %s", out.say)
-    user += (
-        f'\n\nYou were about to say "{out.say}". That ignores the latest message: it repeats you or speaks as the '
-        "student. Write a different reply, as the interviewer, to the latest message."
-    )
+    log.info("chat reply rejected (%s): %s", why, out.say)
+    user += f'\n\nYou were about to say "{out.say}". {why} Write a different reply, as the interviewer, to the latest message.'
     out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.7)
-    return PLAIN_REPLY[out.intent] if ignores_student(out.say, earlier) else out.say
+    return out.say if problem_with(out.say) is None else PLAIN_REPLY[out.intent]
 
 
 async def assess_followup(

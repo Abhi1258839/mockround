@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from app.ai import fundamentals as fai
-from app.ai.conversation import AsideOut, ignores_student, may_be_aside, reply_to_aside
+from app.ai.conversation import AsideOut, ignores_student, introduces_method, may_be_aside, reply_to_aside
 from app.ai.interviewer import PLAIN_REPLY, Turn, solve_reply
 
 PROBLEM = {"title": "T", "statement": "Find it.", "examples": [{"input": "a", "output": "b"}], "constraints": "n >= 1"}
@@ -58,6 +58,13 @@ def test_lines_that_ignore_the_student() -> None:
     assert ignores_student("What specific edge cases or constraints should I account for before implementing?", [])
     assert not ignores_student("Of course, go ahead. What would you like to know?", [line])
     assert not ignores_student("Should I repeat the question?", [])
+
+
+def test_interviewer_does_not_bring_up_a_method_first() -> None:
+    student = "so the array will be sorted and all we have to do is use binary search"
+    assert introduces_method("Can you just scan linearly instead?", student) == "linear scan"
+    assert introduces_method("You plan to sort the array first?", student) == "sorting"
+    assert introduces_method("What does the binary search cost, given the array is sorted?", student) is None
 
 
 def chat(*lines: str) -> list[Turn]:

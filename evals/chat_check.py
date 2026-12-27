@@ -56,6 +56,11 @@ async def main() -> None:
     llm = make_llm(get_settings())
     if llm is None:
         sys.exit("No LLM configured in api/.env")
+    print("SAME CORRECT APPROACH, 6 TIMES (must not say they plan to sort, or suggest another method)")
+    for _ in range(6):
+        opening = [Turn(speaker="ai", text=APPROACH_QUESTION), Turn(speaker="user", text=CODING[0])]
+        print("AI:  " + await solve_reply(llm, PROBLEM, "", "python", opening, 40, 0))
+    print()
     turns = [Turn(speaker="ai", text=APPROACH_QUESTION)]
     print("CODING CHAT\nAI:  " + APPROACH_QUESTION)
     for text in CODING:
