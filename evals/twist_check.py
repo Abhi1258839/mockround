@@ -50,7 +50,7 @@ async def main() -> None:
     for n in range(count):
         t = time.monotonic()
         try:
-            out = await make_twist(llm, variant, runner)
+            out = await make_twist(llm, variant, runner, settings.twist_rule_changes)
         except LLMError as e:
             print(f"\n#{n + 1} AI error after {time.monotonic() - t:.0f}s: {e}")
             continue

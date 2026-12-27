@@ -232,8 +232,9 @@ VARIANT = {**PROBLEM, "examples": [], "tricky_inputs": [], "reference_solution":
 
 
 async def test_twist_answers_come_from_running_it(runner: CodeRunner) -> None:
-    llm = FakeLLM({TwistOut: twist(AT_OR_BELOW), SolverOut: {"solution": AT_OR_BELOW, "confidence": "high"}})
-    out = await make_twist(llm, VARIANT, runner)
+    original = {**VARIANT, "reference_solution": AT_OR_BELOW}
+    llm = FakeLLM({TwistOut: twist(AT_OR_BELOW, "story"), SolverOut: {"solution": AT_OR_BELOW, "confidence": "high"}})
+    out = await make_twist(llm, original, runner)
     assert out.passed and out.twist
     assert out.twist.examples[1].output == "1" and out.twist.examples[1].explanation is None  # was -1
 
@@ -276,7 +277,30 @@ async def test_small_model_slips_dont_lose_the_problem(runner: CodeRunner) -> No
     # Seen on qwen3.5:4b: four hints instead of three, and a renamed function.
     slips = twist(AT_OR_BELOW.replace("first_index_desc", "find_decay_step"))
     slips["hints"] = ["1", "2", "3", "4"]
+    slips["examples"] = slips["examples"][:1]
     slips["tests"] = [*slips["tests"], {"input": "a = sorted list, x = 3", "expected_output": "1"}]
     llm = FakeLLM({TwistOut: slips, SolverOut: {"solution": AT_OR_BELOW, "confidence": "high"}})
     out = await make_twist(llm, VARIANT, runner)
     assert out.passed and out.twist and out.twist.hints == ["1", "2", "3"] and len(out.twist.tests) == 5
+
+
+async def test_two_solutions_sharing_a_mistake(runner: CodeRunner) -> None:
+    # Seen on qwen3.5:4b: the statement asked for the last index, both solutions returned the first.
+    shared = twist(EXACT)
+    shared["statement"] = "Return the last index where x appears, or -1."
+    shared["examples"] = [{"input": "a = [90, 75, 75, 60, 10], x = 75", "output": "2"}]
+    seen: list[str] = []
+
+    def solver(user: str) -> dict[str, Any]:
+        seen.append(user)
+        return {"solution": EXACT.replace("first_index_desc", "solve"), "confidence": "high"}
+
+    out = await make_twist(FakeLLM({TwistOut: shared, SolverOut: solver}), VARIANT, runner)
+    assert not out.passed and "writer's own answers" in out.reason
+    assert "def solve(" in seen[0] and "first_index" not in seen[0]  # the old name must not hint at the old rule
+
+
+async def test_without_rule_changes_the_original_solution_always_decides(runner: CodeRunner) -> None:
+    llm = FakeLLM({TwistOut: twist(AT_OR_BELOW), SolverOut: {"solution": AT_OR_BELOW, "confidence": "high"}})
+    out = await make_twist(llm, VARIANT, runner, allow_rules=False)  # called a "rule" twist, original is ==
+    assert not out.passed and "disagree" in out.reason

@@ -117,7 +117,9 @@ async def _prepare_one(
 
     t0 = time.monotonic()
     try:
-        outcome = await asyncio.wait_for(make_twist(llm, variant, runner), settings.twist_budget_seconds)
+        outcome = await asyncio.wait_for(
+            make_twist(llm, variant, runner, settings.twist_rule_changes), settings.twist_budget_seconds
+        )
     except TimeoutError:
         outcome = TwistOutcome(False, None, None, "timed out", [])
     except LLMError as e:

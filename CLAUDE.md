@@ -594,7 +594,7 @@ Cutoffs are configurable and will be calibrated with real data in Phase 8 (secti
 
 ### 8.5 Code-execution sandbox (built 27 Dec 2026)
 `api/runner` compiles and runs C++, Python and JavaScript inside WebAssembly. One process per submission. Java isn't supported yet.
-- **Twists:** a second call writes its own simple solution from the twisted statement alone. Both solutions run on every input and must agree (a story-only twist must also agree with the verified original). Expected outputs are the ones the solutions really return.
+- **Twists:** a second call writes its own simple solution from the twisted statement alone. Both solutions run on every input and must agree (a story-only twist must also agree with the verified original). Rule changes are off by default (`TWIST_RULE_CHANGES`) because a small model got one wrong. Expected outputs are the ones the solutions really return.
 - **Submissions:** the code runs on the examples and tricky inputs. Correctness = 35 if every test passes, otherwise up to 30 by share passed. Edge cases = share of tricky inputs passed. The AI writes the complexity, code quality, the reason for a failure, the approach grade and the follow-ups; it can't change the result.
 - **Still to do in Phase 8:** large inputs to catch slow code, more generated edge cases, Java, one container per run.
 

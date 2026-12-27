@@ -8,7 +8,8 @@ verified variant, so nobody ever sees an unchecked problem.
 
 When the code runner is available nothing is worked out by hand: a second call writes its own simple
 solution from the twisted statement alone, both solutions are run on every input, and they must agree
-(a story-only twist must also agree with the verified original). The expected outputs shown to the
+(a story-only twist must also agree with the verified original; for a rule change the writer's own
+expected outputs must match as well). The expected outputs shown to the
 student and used for grading are the ones the solutions really returned.
 """
 
@@ -123,7 +124,7 @@ def with_name(source: str, name: str) -> str:
 
 
 async def _check_by_running(
-    llm: LLM, runner: CodeRunner, variant: dict[str, Any], signature: dict[str, Any], twist: TwistOut
+    llm: LLM, runner: CodeRunner, variant: dict[str, Any], signature: dict[str, Any], twist: TwistOut, allow_rules: bool
 ) -> TwistOutcome | None:
     """Run the checks described at the top. None if the runner failed, so the caller checks by hand."""
 
@@ -150,10 +151,13 @@ async def _check_by_running(
     # The original's own inputs are free extra checks (a rule twist can make one invalid, so errors there are ignored).
     extra = [t["args"] for t in variant.get("tricky_inputs") or [] if t.get("args")]
 
+    stub = (variant.get("starter_code") or {}).get("python", "").replace(f"def {signature['name']}(", "def solve(")
     solver_user = (
         f"STATEMENT:\n{twist.statement}\n\nCONSTRAINTS:\n"
         + "\n".join(twist.constraints)
-        + f"\n\nFUNCTION TO WRITE:\n{(variant.get('starter_code') or {}).get('python', '')}"
+        # A neutral name: told to write "first_index_desc", a small model returned the first index even when
+        # the new statement asked for the last one.
+        + f"\n\nFUNCTION TO WRITE:\n{stub}"
     )
     solver = await llm.json(prompt("twist_solver.v1"), solver_user, SolverOut, "strong", temperature=0.0)
     if solver.confidence == "low":
@@ -164,7 +168,8 @@ async def _check_by_running(
         "writer": with_name(python_source(twist.reference_solution), name),
         "solver": with_name(python_source(solver.solution), name),
     }
-    if twist.twist_kind == "story":
+    against_original = twist.twist_kind == "story" or not allow_rules
+    if against_original:
         solutions["original"] = variant["reference_solution"]
     outputs = {}
     for who, source in solutions.items():
@@ -189,6 +194,13 @@ async def _check_by_running(
     if mismatches:
         return reject(f"solutions disagree on {len(mismatches)} inputs", mismatches)
 
+    claimed = [e.output for e in twist.examples] + [t.expected_output for t in twist.tests]
+    wrong = [i for i, (c, a) in enumerate(zip(claimed, answers, strict=False)) if normalise(c) != normalise(a)]
+    if wrong and not against_original:
+        # Two solutions can share a misreading. With no verified solution to compare with, the writer's own
+        # answers are the only other evidence, so they have to match too.
+        return reject(f"{len(wrong)} of the writer's own answers differ from what the solutions return")
+
     fixed = twist.model_copy(deep=True)
     for example, answer in zip(fixed.examples, answers, strict=False):
         if normalise(example.output) != normalise(answer):
@@ -199,18 +211,25 @@ async def _check_by_running(
     return TwistOutcome(True, fixed, None, f"{len(solutions)} solutions agree on every input", [])
 
 
-async def make_twist(llm: LLM, variant: dict[str, Any], runner: CodeRunner | None = None) -> TwistOutcome:
+async def make_twist(
+    llm: LLM, variant: dict[str, Any], runner: CodeRunner | None = None, allow_rules: bool = True
+) -> TwistOutcome:
     writer_user = "Twist this verified problem.\n\nORIGINAL:\n" + _original(variant)
     signature = signature_of(variant)
     if signature is not None:
         params = ", ".join(p["name"] for p in signature["params"])
         writer_user += f"\n\nThe reference solution must define {signature['name']}({params})."
+    if not allow_rules:
+        writer_user += '\n\nMake a "story" twist only. The rule must stay exactly the same: same comparisons, same ties, same return value.'
     twist = await llm.json(prompt("twist_writer.v1"), writer_user, TwistOut, "strong", temperature=0.9)
 
     if runner is not None and runner.supports("python") and signature is not None:
-        outcome = await _check_by_running(llm, runner, variant, signature, twist)
+        outcome = await _check_by_running(llm, runner, variant, signature, twist, allow_rules)
         if outcome is not None:
             return outcome
+
+    if twist.twist_kind == "rule" and not allow_rules:
+        return TwistOutcome(False, twist, None, "rule changes are switched off", [])
 
     items = [(e.input, e.output) for e in twist.examples] + [(t.input, t.expected_output) for t in twist.tests]
     checker_user = (

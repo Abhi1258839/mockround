@@ -377,3 +377,8 @@ Newest entries at the bottom of each phase.
 - **Decision:** the AI names the time and space complexity; code turns that into points (optimal 20, worse space 15, one class slower 12, slower still 5). The AI's own number is used only for a complexity we don't recognise. The judge now also gets the problem's constraints.
 - **Why:** on the laptop run the AI called the reported solution optimal and still gave it 15/20, and gave the same wrong code 5 and then 12. Without the constraints it also guessed that a sorted list might not be sorted.
 - **Trade-offs:** if the AI names the wrong complexity, the points are still wrong.
+
+### AI twists change the story only, unless switched on
+- **Problem:** on the laptop's 4B model, `evals/twist_check.py` accepted 3 of 6 new problems and one had wrong answers. It asked for the last index, but both AI solutions returned the first, so they agreed.
+- **Decision:** `TWIST_RULE_CHANGES=false` by default: only the story changes, and the verified original solution must agree. With it on, the writer's own expected outputs must match too. The second solution is written under a neutral function name, because "first_index_desc" hinted at the old rule.
+- **Trade-offs:** less variety until a stronger model has been measured. The bank's own variants already contain verified rule changes. Changes CLAUDE.md 8.1.
