@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from app.ai.llm import LLM, prompt
 from app.schemas import Bug, EfficiencyPart, JudgeReview, RubricPart, Trace
+from app.services import evidence
 from app.services.code_runner import CodeRunner
 from app.services.code_tests import TestReport, run_tests
 
@@ -131,6 +132,7 @@ def _input(problem: dict[str, Any], code: str, language: str, approach: str, rep
         json.dumps(
             {
                 "statement_the_student_saw": problem["statement"],
+                "constraints": problem.get("constraints") or "",
                 **tests,
                 "reference_solution": problem["reference_solution"],
                 "optimal_time": problem.get("optimal_time"),
@@ -147,7 +149,21 @@ def _input(problem: dict[str, Any], code: str, language: str, approach: str, rep
     )
 
 
-def grounded_review(report: TestReport, o: GroundedOut, fallback_followups: list[str]) -> JudgeReview:
+def efficiency_score(o: EffPart, problem: dict[str, Any]) -> float:
+    """The rubric applied to the complexity the AI found, so "optimal" always earns full marks. The AI's own
+    number is used only when a complexity isn't one we recognise, or claims to beat the optimal one."""
+    time, best = evidence.complexity_rank(o.time), evidence.complexity_rank(problem.get("optimal_time") or "")
+    if time is None or best is None or time < best:
+        return _clamp(o.score, 20)
+    if time > best:
+        return 12.0 if time == best + 1 else 5.0
+    space, best_space = evidence.complexity_rank(o.space), evidence.complexity_rank(problem.get("optimal_space") or "")
+    return 15.0 if space is not None and best_space is not None and space > best_space else 20.0
+
+
+def grounded_review(
+    report: TestReport, o: GroundedOut, fallback_followups: list[str], problem: dict[str, Any]
+) -> JudgeReview:
     """Correctness and edge cases are arithmetic on real results; the AI's words can't change them."""
     total, passed = len(report.traces), report.passed
     diagnosis = f" {o.diagnosis.strip()}" if o.diagnosis.strip() and not report.all_passed else ""
@@ -178,7 +194,7 @@ def grounded_review(report: TestReport, o: GroundedOut, fallback_followups: list
         traces=report.traces,
         correctness=correctness,
         efficiency=EfficiencyPart(
-            score=_clamp(o.efficiency.score, 20),
+            score=efficiency_score(o.efficiency, problem),
             max=20,
             time=o.efficiency.time,
             space=o.efficiency.space,
@@ -220,9 +236,8 @@ async def judge_code(
     report = await run_tests(runner, problem, code, language)
     if report is not None:
         facts = _input(problem, code, language, approach, report)
-        return grounded_review(
-            report, await llm.json(prompt("judge_code.v3"), facts, GroundedOut, "strong", 0.1), fallback
-        )
+        out = await llm.json(prompt("judge_code.v3"), facts, GroundedOut, "strong", 0.1)
+        return grounded_review(report, out, fallback, problem)
     user = _input(problem, code, language, approach)
     first = to_review(await llm.json(prompt("judge_code.v2"), user, JudgeOut, "strong", 0.1), fallback)
     if first.confidence != "low" and not unreliable(first):

@@ -371,3 +371,9 @@ Newest entries at the bottom of each phase.
 - **Trade-offs:** about 220 MB of packages. Compiling C++ takes 3 to 4 s and about 450-500 MB of memory, too much for Render's free 512 MB, so `render.yaml` enables only Python and JavaScript there; C++ on the live site is still read by the AI. No Java. `long` is 32-bit in this target, so it is widened to `long long` first. C++ `try`/`catch` isn't supported and falls back to the AI.
 - **Limits:** 7 to 9 tests can miss a rare bug, and slow code is judged by the AI's complexity estimate, not by timing.
 - **Checked on:** all 60 bank variants, where every reference solution passes its own tests in the sandbox and the C++ and JavaScript wrappers work for every signature.
+- **Tried on the owner's laptop (27 Dec 2026):** `evals/judge_check.py` with the local 4B model gave the right verdict on all 5 submissions in both runs; the reported code got 35/35.
+
+### Efficiency points come from the rubric
+- **Decision:** the AI names the time and space complexity; code turns that into points (optimal 20, worse space 15, one class slower 12, slower still 5). The AI's own number is used only for a complexity we don't recognise. The judge now also gets the problem's constraints.
+- **Why:** on the laptop run the AI called the reported solution optimal and still gave it 15/20, and gave the same wrong code 5 and then 12. Without the constraints it also guessed that a sorted list might not be sorted.
+- **Trade-offs:** if the AI names the wrong complexity, the points are still wrong.

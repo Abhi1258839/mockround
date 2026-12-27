@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from app.ai.judge import GroundedOut, JudgeOut, judge_code
+from app.ai.judge import EffPart, GroundedOut, JudgeOut, efficiency_score, judge_code
 from app.ai.llm import LLMError
 from app.ai.twist import SolverOut, TwistOut, make_twist
 from app.config import Settings
@@ -114,6 +114,15 @@ def test_signature_from_starter_code() -> None:
     assert sig and sig["name"] == "find_pair" and sig["returns"] == "int[]"
     assert [(p["name"], p["type"]) for p in sig["params"]] == [("a", "int[][]"), ("target", "long"), ("s", "string")]
     assert signature_of({"starter_code": {}}) is None
+
+
+def test_efficiency_follows_the_rubric_not_the_ais_number() -> None:
+    def score(time: str, space: str = "O(1)") -> float:
+        return efficiency_score(EffPart(score=7, reason="", time=time, space=space), PROBLEM)
+
+    assert score("O(log n)") == 20 and score("O(log n)", "O(n)") == 15
+    assert score("O(n)") == 12 and score("O(n^2)") == 5
+    assert score("depends") == 7 and score("O(1)") == 7  # unknown, or better than possible: the AI's number
 
 
 async def test_failing_hand_trace_gets_a_second_look() -> None:
