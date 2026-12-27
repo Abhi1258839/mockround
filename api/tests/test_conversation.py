@@ -35,6 +35,8 @@ class Scripted:
         "wdym",
         "I didn't understand the question",
         "is the array sorted?",
+        "can the list be empty",
+        "what if the same value comes many times",
     ],
 )
 def test_possible_asides(text: str) -> None:
@@ -278,7 +280,12 @@ async def test_after_planning_it_does_not_go_back_to_settled_questions() -> None
     turns = chat("Hi.", "count, o(n)", "Okay, go ahead and code it.", "yes")
     nag = {"intent": "progress", "say": "What time complexity does your idea have?"}
     got = await solve_reply(Scripted(nag, nag), BOOKS, "", "python", turns, 40, 0)
-    assert got == PLAIN_REPLY["progress"]
+    assert got == "Got it. Go ahead and write the code, I'll wait."
+    turns += [Turn(speaker="ai", text=got), Turn(speaker="user", text="ok")]
+    assert (await solve_reply(Scripted(nag, nag), BOOKS, "", "python", turns, 40, 0)).startswith("Okay. Start coding")
+    fact = {"intent": "progress", "say": "No, the constraints say n is at least 1. Did you see that?"}
+    turns[-1] = Turn(speaker="user", text="can the list be empty")  # misread as progress, still answered
+    assert await solve_reply(Scripted(fact), BOOKS, "", "python", turns, 40, 0) == fact["say"]
 
 
 async def test_the_opening_explanation_is_always_checked() -> None:
