@@ -8,7 +8,7 @@ import pytest
 
 from app.ai import fundamentals as fai
 from app.ai.conversation import AsideOut, ignores_student, introduces_method, may_be_aside, reply_to_aside
-from app.ai.interviewer import ASK_COMPLEXITY, PLAIN_REPLY, Turn, solve_reply
+from app.ai.interviewer import PLAIN_REPLY, Turn, check_approach, solve_reply
 
 PROBLEM = {"title": "T", "statement": "Find it.", "examples": [{"input": "a", "output": "b"}], "constraints": "n >= 1"}
 
@@ -67,13 +67,42 @@ def test_interviewer_does_not_bring_up_a_method_first() -> None:
     assert introduces_method("What does the binary search cost, given the array is sorted?", student) is None
 
 
+APPROACH = {"intent": "approach", "say": "draft"}
+WORKS = {"idea": "x", "example_result": "b", "verdict": "works"}
+FAILS = {"idea": "x", "example_result": 3, "verdict": "fails"}
+
+
 async def test_a_correct_approach_is_not_argued_with() -> None:
     turns = chat("Walk me through it.", "the array will be sorted so binary search for the value")
     bad = {"intent": "approach", "say": "You're assuming it is sorted, but the problem states readings never increase."}
-    good = {"intent": "approach", "say": "Okay, binary search. What does it return if the value isn't there?"}
-    assert await solve_reply(Scripted(bad, good), PROBLEM, "", "python", turns, 40, 0) == good["say"]
-    assert await solve_reply(Scripted(bad, bad), PROBLEM, "", "python", turns, 40, 0) == ASK_COMPLEXITY
-    # Stating the constraints is fine when the student asked about them.
+    good = {"intent": "approach", "say": "Okay, binary search. What time complexity does that give you?"}
+    llm = Scripted(APPROACH, WORKS, bad, good)
+    assert await solve_reply(llm, PROBLEM, "", "python", turns, 40, 0) == good["say"]
+    assert "ask what time complexity" in llm.prompts[2]
+    last = await solve_reply(Scripted(APPROACH, WORKS, bad, bad), PROBLEM, "", "python", turns, 40, 0)
+    assert "time complexity" in last
+
+
+async def test_a_wrong_approach_is_never_waved_through() -> None:
+    turns = chat("Walk me through it.", "just return the last index, that is O(1)")
+    wave = {"intent": "approach", "say": "Okay, go ahead and code that."}
+    ask = {"intent": "approach", "say": "Take the first example. Which index would your idea return there?"}
+    assert await solve_reply(Scripted(APPROACH, FAILS, wave, ask), PROBLEM, "", "python", turns, 40, 0) == ask["say"]
+    last = await solve_reply(Scripted(APPROACH, FAILS, wave, wave), PROBLEM, "", "python", turns, 40, 0)
+    assert last.startswith("Let's test that on the first example: a.")
+
+
+async def test_approach_check_needs_the_example_to_agree() -> None:
+    async def verdict(out: dict[str, Any]) -> str:
+        return await check_approach(Scripted(out), PROBLEM, ["idea"])
+
+    assert await verdict(WORKS) == "works" and await verdict(FAILS) == "fails"
+    assert await verdict({**WORKS, "example_result": "zzz"}) == "unsure"
+    assert await verdict({**FAILS, "example_result": "b"}) == "unsure"
+    assert await verdict({**FAILS, "example_result": "?"}) == "unsure"
+
+
+async def test_facts_from_the_problem_are_fine_when_asked() -> None:
     fact = {"intent": "question", "say": "The problem says n is at least 1, so no."}
     asked = chat("Go ahead.", "can the list be empty")
     assert await solve_reply(Scripted(fact), PROBLEM, "", "python", asked, 40, 0) == fact["say"]
@@ -89,7 +118,6 @@ async def test_solve_reply_retries_a_repeat_then_uses_a_plain_reply() -> None:
     llm = Scripted(repeat, {"intent": "meta", "say": "Yes, I'm an AI and I read every message."})
     assert (await solve_reply(llm, PROBLEM, "", "python", turns, 40, 0)).startswith("Yes, I'm an AI")
     assert "LATEST MESSAGE: bro are u reading this" in llm.prompts[0] and "n >= 1" in llm.prompts[0]
-    assert "TIME COMPLEXITY THEY STATED: none yet" in llm.prompts[0]
     assert "ignores the latest message" in llm.prompts[1]
     assert await solve_reply(Scripted(repeat, repeat), PROBLEM, "", "python", turns, 40, 0) == PLAIN_REPLY["meta"]
 
@@ -98,7 +126,8 @@ async def test_aside_reply() -> None:
     turns = chat("What is an index?", "what do you mean?")
     ok = Scripted({"kind": "aside", "say": "In a database, what does an index do for you?"})
     assert await reply_to_aside(ok, "What is an index?", turns) == "In a database, what does an index do for you?"
-    leak = Scripted({"kind": "aside", "say": "It avoids a full table scan, right?"})
+    leaky = {"kind": "aside", "say": "It avoids a full table scan, right?"}
+    leak = Scripted(leaky, leaky)
     got = await reply_to_aside(leak, "What is an index?", turns, ["Avoids a full table scan"])
     assert got == "Sure, let me ask it again: What is an index?"
     answer = Scripted({"kind": "answer", "say": None})

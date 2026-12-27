@@ -74,6 +74,17 @@ def objects(say: str) -> bool:
     return bool(_OBJECTS.search(say))
 
 
+_APPROVES = re.compile(
+    r"\bgo ahead\b|\b(?:start|begin) coding\b|\bcode (?:it|that)\b|\bworks (?:well|perfectly|fine|here)\b"
+    r"|\b(?:sounds|looks) (?:good|right|fine)\b|\bthat(?:'s| is) (?:right|correct)\b",
+    re.I,
+)
+
+
+def approves(say: str) -> bool:
+    return bool(_APPROVES.search(say))
+
+
 def may_be_aside(text: str) -> bool:
     """Cheap filter, so most answers don't cost an extra model call. The model has the final say."""
     t = text.strip()
@@ -98,15 +109,20 @@ async def reply_to_aside(llm: LLM | None, question: str, turns: list[Turn], secr
     earlier = [t.text for t in turns if t.speaker == "ai"]
     known = "\n".join([question, *(t.text for t in turns)])
     user = f"CONVERSATION SO FAR:\n{transcript(turns[-7:-1])}\n\nQUESTION: {question}\n\nLATEST MESSAGE: {latest}"
-    try:
-        out = await llm.json(prompt("interviewer_aside.v1"), user, AsideOut, "fast", 0.3)
-    except LLMError:
-        log.warning("aside check failed; treating the message as an answer")
-        return None
-    if out.kind == "answer":
-        return None
-    say = (out.say or "").strip()
-    if not say or ignores_student(say, earlier) or any(evidence.gives_away(say, s, known) for s in secrets):
+    for attempt in range(2):
+        try:
+            out = await llm.json(prompt("interviewer_aside.v1"), user, AsideOut, "fast", 0.3 + 0.3 * attempt)
+        except LLMError:
+            log.warning("aside check failed; treating the message as an answer")
+            return None
+        if out.kind == "answer":
+            return None
+        say = (out.say or "").strip()
+        if say and not ignores_student(say, earlier) and not any(evidence.gives_away(say, s, known) for s in secrets):
+            return say
         log.info("aside reply rejected: %s", say)
-        return f"Sure, let me ask it again: {question}"
-    return say
+        user += (
+            f'\n\nYou were about to say "{say}". That repeats you, speaks as the student or gives part of the answer '
+            "away. Respond to their latest message in a different way."
+        )
+    return f"Sure, let me ask it again: {question}"

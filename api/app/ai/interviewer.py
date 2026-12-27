@@ -9,7 +9,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.ai.llm import LLM, prompt
+from app.ai.llm import LLM, LLMError, prompt
 from app.services import evidence
 
 log = logging.getLogger(__name__)
@@ -43,14 +43,13 @@ class ChatOut(BaseModel):
         return v if v in get_args(Intent) else "approach"
 
 
-ASK_COMPLEXITY = "Okay, I follow the idea. What time complexity do you expect from it?"
 # Used only if the model twice repeats itself or talks as if it were the candidate.
 PLAIN_REPLY: dict[str, str] = {
     "question": "Yes, ask me anything about the problem. Which part is unclear?",
     "confused": "Sorry, that wasn't clear. Forget my last line: tell me which part of the problem you're on now.",
     "meta": "I'm an AI interviewer, and I am reading your messages. Let's go back to the problem: where are you with it?",
     "help": "I can't give you the solution, but the hint button can help. What have you tried so far?",
-    "approach": "Okay, go ahead and code that. Tell me if your plan changes.",
+    "approach": "Okay. Can you walk me through that idea on the first example?",
     "progress": "Okay. Tell me when you're ready to submit.",
 }
 
@@ -67,15 +66,55 @@ def transcript(turns: list[Turn]) -> str:
     return "\n".join(f"{'Interviewer' if t.speaker == 'ai' else 'Student'}: {t.text}" for t in turns)
 
 
+class ApproachOut(BaseModel):
+    idea: str = ""
+    example_result: str = "?"
+    verdict: Literal["works", "fails", "unclear"] = "unclear"
+
+    @field_validator("example_result", mode="before")
+    @classmethod
+    def _as_text(cls, v: Any) -> str:
+        return v if isinstance(v, str) else json.dumps(v)
+
+
+Verdict = Literal["works", "fails", "unsure"]
+
+
+async def check_approach(llm: LLM, problem: dict[str, Any], said: list[str]) -> Verdict:
+    """Does the student's idea work? The model applies it to an example whose answer we know, and code
+    compares the result. "works" and "fails" need the model's verdict and the example to agree; anything
+    else is "unsure", and the interviewer asks instead of taking a side."""
+    from app.ai.twist import normalise
+
+    examples = problem.get("examples") or []
+    if not examples:
+        return "unsure"
+    user = (
+        f"PROBLEM: {problem['statement']}\n\nREFERENCE:\n{problem.get('reference_solution') or '(none)'}\n\n"
+        f"EXAMPLE input: {examples[0]['input']}\n\nSTUDENT'S WORDS:\n" + "\n".join(said[-3:])
+    )
+    try:
+        out = await llm.json(prompt("approach_check.v1"), user, ApproachOut, "strong", 0.0)
+    except LLMError:
+        log.warning("approach check failed; staying neutral")
+        return "unsure"
+    match = normalise(out.example_result) == normalise(str(examples[0]["output"]))
+    log.info("approach check verdict=%s example=%s idea=%s", out.verdict, "match" if match else "differs", out.idea)
+    if out.verdict == "works" and match:
+        return "works"
+    return "fails" if out.verdict == "fails" and not match and out.example_result.strip() != "?" else "unsure"
+
+
 async def solve_reply(
     llm: LLM, problem: dict[str, Any], code: str, language: str, turns: list[Turn], minutes_left: int, hints_used: int
 ) -> str:
     """Respond to the student's latest message while they plan and code."""
-    from app.ai.conversation import (
+    from app.ai.conversation import (  # conversation.py imports Turn from here
+        approves,
         ignores_student,
         introduces_method,
         objects,
-    )  # conversation.py imports Turn from here
+    )
 
     said = [t.text for t in turns if t.speaker == "user"]
     examples = "\n".join(f"{e['input']} -> {e['output']}" for e in problem.get("examples") or [])
@@ -85,35 +124,59 @@ async def solve_reply(
         f"SECRET, never reveal: the best solution is {problem.get('optimal_time')} time, "
         f"{problem.get('optimal_space')} space.\n\n"
         f"STUDENT'S CURRENT CODE ({language}):\n{code or '(empty)'}\n\n"
-        f"TIME COMPLEXITY THEY STATED: {evidence.claimed_time(said) or 'none yet'}\n"
         f"Minutes left: {minutes_left}. Hints used: {hints_used} of 3.\n\n"
         f"CONVERSATION SO FAR:\n{transcript(turns[-11:-1])}\n\nYOUR LAST LINE: {turns[-2].text}\n\nLATEST MESSAGE: {turns[-1].text}"
     )
     earlier = [t.text for t in turns if t.speaker == "ai"]
     out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.4)
+    fallback = PLAIN_REPLY[out.intent]
+    checked = out.intent == "approach"
+    if checked:
+        # The first call only told us what kind of message it is. Now find out whether the idea works,
+        # and write the reply knowing that.
+        verdict = await check_approach(llm, problem, said)
+        first = (problem.get("examples") or [{"input": "a small input of your own", "output": ""}])[0]
+        if verdict == "works" and evidence.claimed_time(said) is None:
+            advice = "The idea works. Acknowledge it neutrally and ask what time complexity it gives."
+            fallback = "Okay, I follow the idea. What time complexity do you expect from it?"
+        elif verdict == "works":
+            advice = "The idea works and they gave a complexity. Acknowledge it neutrally and let them code."
+            fallback = "Okay, that's clear. Go ahead and code it."
+        else:
+            doubt = "The idea does not work" if verdict == "fails" else "It isn't clear whether the idea works"
+            advice = (
+                f"{doubt}. Don't say so and don't tell them to code. Ask what their idea returns, step by step, "
+                f"for the input {first['input']}."
+            )
+            fallback = (
+                f"Let's test that on the first example: {first['input']}. What does your idea return, step by step?"
+            )
+        user += f"\n\nCHECK OF THEIR IDEA (secret): {advice}"
+        out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.4)
     known = "\n".join([problem["statement"], code, *said])
 
-    def problem_with(reply: ChatOut) -> str | None:
-        say = reply.say
-        if reply.intent == "approach" and objects(say):
-            return "That objects to their idea. Don't correct them: ask one neutral question, or let them code."
+    def problem_with(say: str) -> str | None:
+        if checked and objects(say):
+            return "Don't correct or lecture them: follow CHECK OF THEIR IDEA."
+        if checked and verdict != "works" and ("?" not in say or approves(say)):
+            return "They shouldn't code yet: follow CHECK OF THEIR IDEA and ask the question."
         if ignores_student(say, earlier):
             return "That ignores the latest message: it repeats you or speaks as the student."
         if method := introduces_method(say, known):
             return f"The student never mentioned {method}. Don't suggest or attribute it. Read their message literally."
         return None
 
-    why = problem_with(out)
+    why = problem_with(out.say)
     if why is None:
         return out.say
     log.info("chat reply rejected (%s): %s", why, out.say)
     user += f'\n\nYou were about to say "{out.say}". {why} Write a different reply, as the interviewer, to the latest message.'
     out = await llm.json(prompt("interviewer_coding.v2"), user, ChatOut, "fast", 0.7)
-    if problem_with(out) is None:
+    why = problem_with(out.say)
+    if why is None:
         return out.say
-    if out.intent == "approach" and evidence.claimed_time(said) is None and ASK_COMPLEXITY not in earlier:
-        return ASK_COMPLEXITY
-    return PLAIN_REPLY[out.intent]
+    log.info("chat reply rejected again (%s): %s", why, out.say)
+    return fallback
 
 
 async def assess_followup(

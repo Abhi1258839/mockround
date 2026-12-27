@@ -11,7 +11,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
-from app.ai.interviewer import AssessOut, ChatOut
+from app.ai.interviewer import ApproachOut, AssessOut, ChatOut
 from app.ai.judge import JudgeOut, judge_code, to_review
 from app.ai.llm import GeminiLLM, LLMError, LLMQuotaError, OllamaEmbedder, OllamaLLM, Tier, make_llm
 from app.ai.twist import CheckOut, TwistOut, make_twist, normalise
@@ -337,6 +337,7 @@ async def test_round_one_live_end_to_end(app_client: Any, new_user: Any) -> None
             TwistOut: lambda u: TWIST,
             CheckOut: checker_agreeing,
             JudgeOut: lambda u: judge_out(),
+            ApproachOut: lambda u: {"idea": "map", "example_result": "?", "verdict": "unclear"},
             ChatOut: lambda u: {"intent": "approach", "say": "Why that?"},
             AssessOut: [
                 {"score": 4, "verdict": "partial", "note": "vague", "say": "Which index wins?", "action": "probe"},
