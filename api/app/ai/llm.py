@@ -61,6 +61,24 @@ def prompt(name: str) -> str:
     return (PROMPTS / f"{name}.md").read_text()
 
 
+def strict_schema(schema: type[BaseModel]) -> dict[str, Any]:
+    """The JSON schema sent to the model, with every field required. Our models have defaults so a
+    sloppy answer still parses, but a small model told that a field is optional simply leaves it out."""
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, list):
+            return [walk(n) for n in node]
+        if not isinstance(node, dict):
+            return node
+        out = {k: walk(v) for k, v in node.items()}
+        if isinstance(node.get("properties"), dict):
+            out["required"] = list(node["properties"])
+        return out
+
+    result: dict[str, Any] = walk(schema.model_json_schema())
+    return result
+
+
 class LLM(Protocol):
     async def json(self, system: str, user: str, schema: type[T], tier: Tier, temperature: float = 0.2) -> T: ...
 
@@ -301,7 +319,7 @@ class OllamaLLM:
     async def json(self, system: str, user: str, schema: type[T], tier: Tier, temperature: float = 0.2) -> T:
         model = self.model_strong if tier == "strong" else self.model_fast
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-        fmt: str | dict[str, Any] = schema.model_json_schema() if self.json_schema else "json"
+        fmt: str | dict[str, Any] = strict_schema(schema) if self.json_schema else "json"
         text = await self._chat(model, messages, temperature, tier, fmt)
         try:
             return schema.model_validate_json(_extract_json(text))

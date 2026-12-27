@@ -11,7 +11,7 @@ import pytest
 from app.ai import fundamentals as fai
 from app.ai import resume_ai
 from app.ai.interviewer import Turn
-from app.ai.llm import LLMError
+from app.ai.llm import LLMError, strict_schema
 from app.content import load_content
 from app.schemas import FundamentalsTopicResult, JudgeReview
 from app.services import evidence, round1, round2, round3, scoring, skill
@@ -202,6 +202,12 @@ def test_one_malformed_item_does_not_lose_the_answer() -> None:
     assert [p.n for p in fai.JudgeOut.model_validate({"score": 5, "points": points}).points] == [1]
     assert fai.JudgeOut.model_validate({"score": 5, "points": None}).points == []
     assert ladder(covers=["Why", {"step": "Why", "quote": "because"}]).covers[0].step == "Why"
+
+
+def test_forced_schema_requires_the_key_points() -> None:
+    s = strict_schema(fai.JudgeOut)
+    assert s["required"] == ["points", "wrong_claim", "score", "note"]
+    assert s["$defs"]["PointOut"]["required"] == ["n", "status", "quote"]
 
 
 async def test_nudge_targets_the_missing_point_but_never_leaks_it() -> None:
