@@ -17,6 +17,7 @@ from typing import Any
 from uuid import UUID
 
 from app.ai import resume_ai as ai
+from app.ai.conversation import reply_to_aside
 from app.ai.interviewer import Turn
 from app.ai.llm import LLM, Embedder, LLMError
 from app.config import Settings, get_settings
@@ -32,7 +33,15 @@ from app.schemas import (
 )
 from app.services import compare, evidence
 from app.services.errors import SessionError
-from app.services.talk_common import active_round, add_line, chat_lines, check_seq, seconds_since, topic_turns
+from app.services.talk_common import (
+    active_round,
+    add_line,
+    chat_lines,
+    check_seq,
+    save_aside,
+    seconds_since,
+    topic_turns,
+)
 
 log = logging.getLogger(__name__)
 MAX_CLAIMS = 4
@@ -224,6 +233,13 @@ async def talk(
         overtime = elapsed > settings.resume_claim_seconds
         can_probe = not d["probed"] and not overtime
         history = [*turns, Turn(speaker="user", text=answer)]
+        question = next((t.text for t in reversed(turns) if t.speaker == "ai"), claim["name"])
+        aside = await reply_to_aside(llm, question, history)
+        if aside is not None:
+            async with db.service() as conn:
+                sess, rnd = await active_round(conn, session_id, user_id, "resume")
+                await save_aside(conn, sess, rnd, d, f"r{i}", step, answer, aside)
+            return
         pace = elapsed / sum(1 for t in history if t.speaker == "user")
         left = min(settings.resume_claim_seconds - elapsed, time_left)
         planned = target = next_step(step, covered, left, pace)

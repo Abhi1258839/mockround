@@ -350,3 +350,8 @@ Newest entries at the bottom of each phase.
 ### Round 1: claimed complexity vs code
 - **Decision:** If the student claims O(n log n) or better and their code has a loop inside a loop, the interviewer asks once how the claim holds. After submitting, if the claim differs from the judge's complexity, one follow-up asks about it without saying which is right. Loops are found by a small scanner; code is never run.
 - **Trade-offs:** Nested loops can be linear (sliding window), so it only asks. Function calls that hide a loop aren't noticed.
+
+### Interviewer answers the student (27 Dec 2026)
+- **Problem:** In the coding chat the prompt only told the model to ask questions, so "can i ask u questions" got another question and "are u automated" got the previous line again. In follow-ups and Rounds 2-3 a student's question was graded as an answer.
+- **Decision:** `interviewer_coding.v2` classifies the latest message (question, confused, meta, help, approach, progress) before writing the reply. It now also sees the examples and constraints. Server code rejects a reply that repeats an earlier line or talks as the candidate, retries once, then uses a plain line for that intent. In follow-ups and Rounds 2-3, a message that looks like a question goes to `interviewer_aside.v1`; if it isn't an answer it is replied to, not graded, and the question stays open.
+- **Trade-offs:** One extra fast call on messages that look like questions. The model can misclassify an answer phrased as a question; the prompt leans towards "answer". The timer keeps running during asides. `evals/chat_check.py` runs real chats through the configured model.

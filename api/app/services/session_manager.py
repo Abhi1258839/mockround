@@ -15,6 +15,7 @@ from uuid import UUID
 import asyncpg
 
 from app.ai import interviewer
+from app.ai.conversation import may_be_aside, reply_to_aside
 from app.ai.llm import LLM, Embedder, LLMError
 from app.config import Settings
 from app.content import Content
@@ -402,7 +403,9 @@ async def chat(
             history = [*history, interviewer.Turn(speaker="user", text=req.text)]
             if user_turns >= settings.max_chat_turns_per_problem:
                 reply = interviewer.SOLVE_LAST
-            elif challenge := round1.complexity_challenge(p, history, req.code, req.language):
+            elif not may_be_aside(req.text) and (
+                challenge := round1.complexity_challenge(p, history, req.code, req.language)
+            ):
                 reply = challenge
                 asked_complexity = True
             elif llm is None:
@@ -424,7 +427,10 @@ async def chat(
                 )
             question = p["followups"][p["fu_index"]]
             current = _since_last(turns, question) + [interviewer.Turn(speaker="user", text=req.text)]
-            if llm is None:
+            aside = await reply_to_aside(llm, question, current)
+            if aside is not None:
+                reply, action = aside, "aside"  # nothing to judge: the question stays open
+            elif llm is None:
                 reply, action = "Okay.", "next"
             else:
                 # Every answer is judged before any points are given.
@@ -459,6 +465,8 @@ async def chat(
         if stage == "solve":
             p["approach_given"] = True
             p["complexity_asked"] = p.get("complexity_asked", False) or asked_complexity
+        elif action == "aside":
+            pass
         elif action == "probe" and p.get("fu_probes", 0) < 1:
             p["fu_probes"] = p.get("fu_probes", 0) + 1
         else:

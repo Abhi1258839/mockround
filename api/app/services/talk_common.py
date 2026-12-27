@@ -66,3 +66,15 @@ def seconds_since(ts: datetime | str | None) -> float:
 def check_seq(before: dict[str, Any], now: dict[str, Any]) -> None:
     if before.get("seq", 0) != now.get("seq", 0):
         raise SessionError(409, "The interview moved on meanwhile. Refresh the page.")
+
+
+async def save_aside(
+    conn: Conn, sess: Any, rnd: Any, before: dict[str, Any], topic: str, depth: int, text: str, reply: str
+) -> None:
+    """Record a student's question and the interviewer's reply without moving the round."""
+    d = rnd["details"]
+    check_seq(before, d)
+    await add_line(conn, rnd["id"], "user", text, topic, depth, sess["started_at"])
+    await add_line(conn, rnd["id"], "ai", reply, topic, depth, sess["started_at"])
+    d["seq"] = d.get("seq", 0) + 1
+    await conn.execute("update public.rounds set details = $1 where id = $2", d, rnd["id"])

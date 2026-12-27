@@ -337,7 +337,7 @@ async def test_round_one_live_end_to_end(app_client: Any, new_user: Any) -> None
             TwistOut: lambda u: TWIST,
             CheckOut: checker_agreeing,
             JudgeOut: lambda u: judge_out(),
-            ChatOut: lambda u: {"say": "Why that?", "action": "probe"},
+            ChatOut: lambda u: {"intent": "approach", "say": "Why that?"},
             AssessOut: [
                 {"score": 4, "verdict": "partial", "note": "vague", "say": "Which index wins?", "action": "probe"},
                 {"score": 8, "verdict": "correct", "note": "good", "say": "Okay.", "action": "next"},

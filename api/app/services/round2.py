@@ -16,6 +16,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from app.ai import fundamentals as ai
+from app.ai.conversation import reply_to_aside
 from app.ai.interviewer import Turn
 from app.ai.llm import LLM, LLMError
 from app.config import Settings
@@ -24,7 +25,15 @@ from app.db.pool import Conn, Database
 from app.schemas import FundamentalsTopicResult, FundamentalsTopicView, FundamentalsView, TalkRequest
 from app.services import skill
 from app.services.errors import SessionError
-from app.services.talk_common import active_round, add_line, chat_lines, check_seq, seconds_since, topic_turns
+from app.services.talk_common import (
+    active_round,
+    add_line,
+    chat_lines,
+    check_seq,
+    save_aside,
+    seconds_since,
+    topic_turns,
+)
 
 log = logging.getLogger(__name__)
 
@@ -298,11 +307,18 @@ async def talk(
     if req.action == "answer":
         turns = [*exchange, Turn(speaker="user", text=req.text.strip())]
         asked = d["questions"][level]
+        topic = _topic(content, d, idx)
+        aside = await reply_to_aside(llm, asked["question"], turns, topic.levels[level].key_points)
+        if aside is not None:  # they asked something: answer it, grade nothing, keep the question open
+            async with db.service() as conn:
+                sess, rnd = await active_round(conn, session_id, user_id, "fundamentals")
+                await save_aside(conn, sess, rnd, d, f"f{idx}", level + 1, req.text.strip(), aside)
+            return
         if llm is None:
             judgement = ai.heuristic_judgement(req.text)
         else:
             try:
-                judgement = await ai.judge_answer(llm, _topic(content, d, idx), level, asked["question"], turns)
+                judgement = await ai.judge_answer(llm, topic, level, asked["question"], turns)
             except LLMError as e:
                 raise SessionError(503, e.user_message) from e
         score = min(judgement.score, NUDGED_CAP) if d["nudged"] else judgement.score
