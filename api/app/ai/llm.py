@@ -199,26 +199,44 @@ class OllamaLLM:
     timeout: float = 60.0
     max_concurrency: int = 3
     max_attempts: int = 4
+    # Local-model knobs (all off by default, which is right for Ollama Cloud):
+    num_ctx: int = 0  # context window in tokens; local Ollama defaults to a small one that cuts long prompts
+    think: str = ""  # "" = model default; "false"/"true", or "low"/"medium"/"high" for gpt-oss
+    json_schema: bool = False  # send the Pydantic schema as `format` so the model must return that shape
     transport: httpx.AsyncBaseTransport | None = None
     usage: Usage = field(default_factory=Usage)
 
     def __post_init__(self) -> None:
         self._sem = asyncio.Semaphore(self.max_concurrency)
 
+    def _think(self, model: str, tier: Tier) -> bool | str | None:
+        if self.think:
+            t = self.think.strip().lower()
+            return {"true": True, "false": False}.get(t, t)
+        if model.startswith("gpt-oss"):
+            # gpt-oss always reasons; keep it short for chat and a little deeper for judging.
+            return "medium" if tier == "strong" else "low"
+        return None
+
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
-    async def _chat(self, model: str, messages: list[dict[str, str]], temperature: float, tier: Tier) -> str:
+    async def _chat(
+        self, model: str, messages: list[dict[str, str]], temperature: float, tier: Tier, fmt: str | dict[str, Any]
+    ) -> str:
+        options: dict[str, Any] = {"temperature": temperature}
+        if self.num_ctx > 0:
+            options["num_ctx"] = self.num_ctx
         body: dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": False,
-            "format": "json",
-            "options": {"temperature": temperature},
+            "format": fmt,
+            "options": options,
         }
-        if model.startswith("gpt-oss"):
-            # gpt-oss always reasons; keep it short for chat and a little deeper for judging.
-            body["think"] = "medium" if tier == "strong" else "low"
+        think = self._think(model, tier)
+        if think is not None:
+            body["think"] = think
         url = f"{self.base_url.rstrip('/')}/api/chat"
         last = ""
         async with self._sem, httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
@@ -226,6 +244,14 @@ class OllamaLLM:
                 t0 = time.monotonic()
                 try:
                     r = await client.post(url, json=body, headers=self._headers())
+                except httpx.ReadTimeout as e:
+                    # The model is just slow; sending the same request again would redo the same work.
+                    log.warning("llm call timed out model=%s after %ss", model, self.timeout)
+                    raise LLMError(
+                        f"timeout after {self.timeout}s",
+                        f"The AI took longer than {self.timeout:.0f} seconds. "
+                        "On a local model, raise LLM_TIMEOUT_SECONDS.",
+                    ) from e
                 except httpx.HTTPError as e:
                     last = f"network: {e!r}"
                     await asyncio.sleep(self._backoff(attempt))
@@ -275,7 +301,8 @@ class OllamaLLM:
     async def json(self, system: str, user: str, schema: type[T], tier: Tier, temperature: float = 0.2) -> T:
         model = self.model_strong if tier == "strong" else self.model_fast
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-        text = await self._chat(model, messages, temperature, tier)
+        fmt: str | dict[str, Any] = schema.model_json_schema() if self.json_schema else "json"
+        text = await self._chat(model, messages, temperature, tier, fmt)
         try:
             return schema.model_validate_json(_extract_json(text))
         except ValidationError as e:
@@ -286,7 +313,7 @@ class OllamaLLM:
                     "content": f"That JSON did not match the required shape:\n{e}\nReturn only the corrected JSON.",
                 },
             ]
-            text = await self._chat(model, messages, 0.0, tier)
+            text = await self._chat(model, messages, 0.0, tier, fmt)
             try:
                 return schema.model_validate_json(_extract_json(text))
             except ValidationError as e2:
@@ -423,6 +450,9 @@ def make_llm(settings: Settings) -> LLM | None:
             base_url=settings.ollama_base_url,
             timeout=settings.llm_timeout_seconds,
             max_concurrency=settings.llm_max_concurrency,
+            num_ctx=settings.ollama_num_ctx,
+            think=settings.ollama_think,
+            json_schema=settings.ollama_json_schema,
         )
     if settings.llm_provider == "gemini" and settings.gemini_api_key:
         return GeminiLLM(

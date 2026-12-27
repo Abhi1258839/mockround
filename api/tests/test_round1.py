@@ -279,6 +279,53 @@ async def test_ollama_embedder_and_factory() -> None:
     assert isinstance(local, OllamaLLM) and local.model_fast == "m"
 
 
+async def test_ollama_local_options() -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(req.content))
+        return ollama_answer('{"ok": true}')
+
+    from app.config import Settings
+
+    llm = make_llm(
+        Settings(
+            llm_provider="ollama",
+            ollama_base_url="http://localhost:11434",
+            llm_model_fast="qwen3.5:9b",
+            llm_model_strong="qwen3.5:9b",
+            ollama_num_ctx=16384,
+            ollama_think="false",
+            ollama_json_schema=True,
+        )
+    )
+    assert isinstance(llm, OllamaLLM)
+    llm.transport = httpx.MockTransport(handler)
+    assert (await llm.json("s", "u", Ok, "strong")).ok
+    b = bodies[0]
+    assert b["model"] == "qwen3.5:9b" and b["think"] is False and b["options"]["num_ctx"] == 16384
+    assert b["format"]["properties"]["ok"]["type"] == "boolean"
+
+    # A non-gpt-oss model with no OLLAMA_THINK gets no think field (the model's own default).
+    plain = ollama(handler)
+    plain.model_fast = "qwen3.5:9b"
+    await plain.json("s", "u", Ok, "fast")
+    assert "think" not in bodies[-1] and bodies[-1]["format"] == "json" and "num_ctx" not in bodies[-1]["options"]
+
+
+async def test_ollama_timeout_is_not_retried() -> None:
+    calls = 0
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ReadTimeout("slow", request=req)
+
+    with pytest.raises(LLMError) as info:
+        await ollama(handler).json("s", "u", Ok, "strong")
+    assert calls == 1 and "LLM_TIMEOUT_SECONDS" in info.value.user_message
+
+
 # ---------------------------------------------------------------- full Round 1 through the API
 
 
